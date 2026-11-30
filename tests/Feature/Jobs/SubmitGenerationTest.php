@@ -105,7 +105,7 @@ it('fails the generation with a generic message and reports it when our request 
 
     expect($generation->fresh())
         ->status->toBe(GenerationStatus::Failed)
-        ->error_message->toBe('Something went wrong on our side. You were not charged; please try again.');
+        ->error_message->toBe('Something went wrong on our side.');
 
     Exceptions::assertReported(PixelforgeException::class);
 });

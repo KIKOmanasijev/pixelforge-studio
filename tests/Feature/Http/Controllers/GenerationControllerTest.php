@@ -53,14 +53,15 @@ describe('store', function () {
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job) => $job->generation->is($generation));
     });
 
-    it('keeps the user on the page with a message when Pixelforge pricing is unavailable', function () {
+    it('keeps the user on the page with an error when Pixelforge pricing is unavailable', function () {
         Queue::fake([SubmitGeneration::class]);
         Http::fake(['pixelforge.promptedit.dev/v1/pricing' => Http::response(status: 503)]);
 
         $this->actingAs(User::factory()->create())
             ->from(route('generations.index'))
             ->post(route('generations.store'), ['prompt' => 'A lighthouse', 'size' => '1024x1024', 'quality' => 'medium'])
-            ->assertRedirect(route('generations.index'));
+            ->assertRedirect(route('generations.index'))
+            ->assertSessionHasErrors(['generation' => 'Pixelforge is unavailable right now. Please try again in a moment.']);
 
         expect(Generation::count())->toBe(0);
         Queue::assertNotPushed(SubmitGeneration::class);

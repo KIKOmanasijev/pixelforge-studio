@@ -81,7 +81,7 @@ class SubmitGeneration implements ShouldQueue
 
             $failGeneration->handle($this->generation, $exception->errorCode, $exception->isAboutTheRequest()
                 ? $exception->getMessage()
-                : __('Something went wrong on our side. You were not charged; please try again.'));
+                : __('Something went wrong on our side.'));
 
             return;
         }
@@ -97,7 +97,7 @@ class SubmitGeneration implements ShouldQueue
         app(FailGeneration::class)->handle(
             $this->generation,
             Generation::SUBMISSION_FAILED,
-            __('Pixelforge was unavailable for too long. You were not charged; please try again.'),
+            __('Pixelforge was unavailable for too long.'),
         );
     }
 

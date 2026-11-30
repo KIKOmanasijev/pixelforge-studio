@@ -4,8 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Actions\CreateGeneration;
 use App\Actions\ListGenerations;
-use App\Enums\ImageQuality;
-use App\Enums\ImageSize;
 use App\Http\Requests\ListGenerationsRequest;
 use App\Http\Requests\StoreGenerationRequest;
 use App\Http\Resources\GenerationResource;
@@ -22,8 +20,6 @@ class GenerationController extends Controller
     {
         return Inertia::render('generations/Index', [
             'generations' => GenerationResource::collection($listGenerations->handle($request->user())),
-            'sizes' => ImageSize::cases(),
-            'qualities' => ImageQuality::cases(),
         ]);
     }
 
