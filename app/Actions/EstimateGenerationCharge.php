@@ -19,7 +19,8 @@ final readonly class EstimateGenerationCharge
      *
      * Image and output tokens are exact. Text and reasoning tokens are only known once the
      * generation finishes, so their worst case is used: the text estimate plus its variance,
-     * and the maximum reasoning tokens for the quality. The final charge is never higher.
+     * and the maximum reasoning tokens for the quality. The final charge is never higher,
+     * unless Pixelforge raises its rates between the estimate and the submission.
      */
     public function handle(NewGenerationData $data): Money
     {

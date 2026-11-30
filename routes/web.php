@@ -10,7 +10,9 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::redirect('dashboard', 'generations')->name('dashboard');
 
     Route::get('generations', [GenerationController::class, 'index'])->name('generations.index');
-    Route::post('generations', [GenerationController::class, 'store'])->name('generations.store');
+    Route::post('generations', [GenerationController::class, 'store'])
+        ->middleware('throttle:10,1')
+        ->name('generations.store');
     Route::post('generations/estimate', GenerationEstimateController::class)->name('generations.estimate');
 });
 

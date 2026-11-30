@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property int $id
  * @property string $uuid
- * @property int $user_id
+ * @property int|null $user_id Null once the user deleted their account; the costs are kept.
  * @property string|null $pixelforge_id
  * @property GenerationStatus $status
  * @property string $prompt
@@ -65,6 +65,11 @@ class Generation extends Model
     use HasFactory, HasUuids;
 
     /**
+     * The error code for a generation we gave up submitting because Pixelforge could not be reached.
+     */
+    public const string SUBMISSION_FAILED = 'submission_failed';
+
+    /**
      * Get the columns that should receive a unique identifier.
      *
      * @return list<string>
@@ -72,6 +77,15 @@ class Generation extends Model
     public function uniqueIds(): array
     {
         return ['uuid'];
+    }
+
+    /**
+     * Whether we gave up submitting this generation. Pixelforge may still have accepted it
+     * (for example when its response timed out), so what Pixelforge reports later wins.
+     */
+    public function gaveUpSubmitting(): bool
+    {
+        return $this->status === GenerationStatus::Failed && $this->error_code === self::SUBMISSION_FAILED;
     }
 
     /**

@@ -48,4 +48,13 @@ final class PixelforgeException extends RuntimeException
             default => $this->status >= 500,
         };
     }
+
+    /**
+     * Whether Pixelforge turned down this particular request (its prompt or the daily quota),
+     * rather than something being wrong on our side, such as our API key or parameters.
+     */
+    public function isAboutTheRequest(): bool
+    {
+        return in_array($this->errorCode, ['content_policy_violation', 'daily_limit_exceeded'], true);
+    }
 }

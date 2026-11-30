@@ -4,6 +4,7 @@ use App\Enums\GenerationStatus;
 use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
 use App\Models\User;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -50,6 +51,19 @@ describe('store', function () {
             ->and($generation->reference_images)->toBe(['https://example.com/a.png', 'https://example.com/b.png']);
 
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job) => $job->generation->is($generation));
+    });
+
+    it('keeps the user on the page with a message when Pixelforge pricing is unavailable', function () {
+        Queue::fake([SubmitGeneration::class]);
+        Http::fake(['pixelforge.promptedit.dev/v1/pricing' => Http::response(status: 503)]);
+
+        $this->actingAs(User::factory()->create())
+            ->from(route('generations.index'))
+            ->post(route('generations.store'), ['prompt' => 'A lighthouse', 'size' => '1024x1024', 'quality' => 'medium'])
+            ->assertRedirect(route('generations.index'));
+
+        expect(Generation::count())->toBe(0);
+        Queue::assertNotPushed(SubmitGeneration::class);
     });
 
     it('rejects invalid input', function (array $input, string $field) {

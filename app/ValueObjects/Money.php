@@ -48,21 +48,11 @@ final readonly class Money
             .'.'.str_pad((string) ($this->nanodollars % self::NANODOLLARS_PER_DOLLAR), 9, '0', STR_PAD_LEFT);
     }
 
-    public function plus(self $other): self
-    {
-        return new self($this->nanodollars + $other->nanodollars);
-    }
-
     /**
      * The amount with a percentage added, rounded half up to the nearest nanodollar.
      */
     public function withMarkup(int $percent): self
     {
         return new self(intdiv($this->nanodollars * (100 + $percent) + 50, 100));
-    }
-
-    public function equals(self $other): bool
-    {
-        return $this->nanodollars === $other->nanodollars;
     }
 }

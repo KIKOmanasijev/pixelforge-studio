@@ -105,3 +105,52 @@ it('acknowledges events it has nothing to apply to', function (array $event) {
     'a ping' => [['id' => 'evt_PING', 'object' => 'event', 'type' => 'ping', 'created_at' => '2026-11-04T14:03:29Z', 'data' => []]],
     'an unknown generation' => fn () => pixelforgeEvent('generation.succeeded', [...pixelforgeFixture('generation'), 'id' => 'gen_UNKNOWN']),
 ]);
+
+it('records a generation that fails while still queued at no cost', function () {
+    $generation = Generation::factory()->submitted()->create();
+
+    postPixelforgeWebhook(pixelforgeEvent('generation.failed', pixelforgeGeneration($generation, [
+        'status' => 'failed',
+        'usage' => null,
+        'image_url' => null,
+        'error' => ['code' => 'internal_error', 'message' => 'Something went wrong on our side.'],
+    ])))->assertNoContent();
+
+    expect($generation->fresh())
+        ->status->toBe(GenerationStatus::Failed)
+        ->error_code->toBe('internal_error')
+        ->and($generation->fresh()->charge->nanodollars)->toBe(0);
+});
+
+it('applies the outcome of a generation we gave up submitting that Pixelforge did accept', function () {
+    $generation = Generation::factory()->create([
+        'status' => GenerationStatus::Failed,
+        'error_code' => Generation::SUBMISSION_FAILED,
+        'error_message' => 'Pixelforge was unavailable for too long.',
+    ]);
+
+    postPixelforgeWebhook(pixelforgeEvent('generation.succeeded', pixelforgeGeneration($generation)))->assertNoContent();
+
+    expect($generation->fresh())
+        ->status->toBe(GenerationStatus::Succeeded)
+        ->error_code->toBeNull()
+        ->and($generation->fresh()->charge->toDecimal())->toBe('0.381887500');
+});
+
+it('returns 422 JSON for a malformed event so Pixelforge retries it', function () {
+    postPixelforgeWebhook(['id' => 'evt_BROKEN', 'type' => 'generation.succeeded'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('data.object');
+
+    expect(PixelforgeWebhookEvent::count())->toBe(0);
+});
+
+it('does not record a succeeded event that has no usage, so it is retried instead of charged as free', function () {
+    $generation = Generation::factory()->processing()->create();
+
+    postPixelforgeWebhook(pixelforgeEvent('generation.succeeded', pixelforgeGeneration($generation, ['usage' => null])))
+        ->assertServerError();
+
+    expect($generation->fresh()->status)->toBe(GenerationStatus::Processing)
+        ->and(PixelforgeWebhookEvent::count())->toBe(0);
+});

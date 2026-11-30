@@ -31,6 +31,16 @@ interface GenerationRepository
     public function updateWithLock(Generation $generation, Closure $changes): Generation;
 
     /**
+     * Mark a generation as checked, without changing anything else.
+     */
+    public function touch(Generation $generation): void;
+
+    /**
+     * How many generations Pixelforge has accepted and not finished yet.
+     */
+    public function countInFlight(): int;
+
+    /**
      * @return LengthAwarePaginator<int, Generation>
      */
     public function paginateForUser(User $user, int $perPage): LengthAwarePaginator;

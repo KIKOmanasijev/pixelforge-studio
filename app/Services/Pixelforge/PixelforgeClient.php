@@ -17,7 +17,7 @@ final readonly class PixelforgeClient
 {
     public function __construct(
         #[Config('services.pixelforge.url')] private string $baseUrl,
-        #[Config('services.pixelforge.key', '')] private string $apiKey,
+        #[Config('services.pixelforge.key')] private string $apiKey,
     ) {}
 
     /**
@@ -53,13 +53,14 @@ final readonly class PixelforgeClient
     }
 
     /**
-     * The current rates and token rules, used for estimates. Cached briefly because they rarely change.
+     * The current rates and token rules, used for estimates. They rarely change, so they are
+     * refreshed every 10 minutes, and the last known pricing is used for up to a day if Pixelforge is down.
      *
      * @throws PixelforgeException
      */
     public function pricing(): PixelforgePricingData
     {
-        $pricing = Cache::remember('pixelforge.pricing', now()->addMinutes(10), fn (): mixed => $this
+        $pricing = Cache::flexible('pixelforge.pricing', [600, 86400], fn (): mixed => $this
             ->send(fn (PendingRequest $request): Response => $request->get('pricing'))
             ->json());
 

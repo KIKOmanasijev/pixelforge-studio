@@ -21,7 +21,8 @@ final readonly class UpdateGenerationFromPixelforge
      *
      * Reports arrive more than once and out of order, so the generation is locked and its status
      * only moves forward. The cost is recorded in the same locked update that marks the generation
-     * finished, which can only happen once, so a generation is never charged twice.
+     * finished, which can only happen once, so a generation is never charged twice. The one exception
+     * is a generation we gave up submitting: if Pixelforge did accept it, its final outcome wins.
      */
     public function handle(Generation $generation, PixelforgeGenerationData $pixelforgeGeneration): Generation
     {
@@ -29,7 +30,10 @@ final readonly class UpdateGenerationFromPixelforge
             $generation->pixelforge_id = $pixelforgeGeneration->id;
             $generation->rates ??= $pixelforgeGeneration->rates->toArray();
 
-            if (! $generation->status->canTransitionTo($pixelforgeGeneration->status)) {
+            $canApply = $generation->status->canTransitionTo($pixelforgeGeneration->status)
+                || ($generation->gaveUpSubmitting() && $pixelforgeGeneration->status->isFinal());
+
+            if (! $canApply) {
                 return;
             }
 
@@ -52,6 +56,8 @@ final readonly class UpdateGenerationFromPixelforge
             'charge' => $pixelforgeGeneration->cost()->withMarkup($this->markupPercent),
             'image_url' => $pixelforgeGeneration->imageUrl,
             'image_url_expires_at' => $pixelforgeGeneration->imageUrlExpiresAt,
+            'error_code' => null,
+            'error_message' => null,
             'completed_at' => $pixelforgeGeneration->completedAt,
         ]);
     }

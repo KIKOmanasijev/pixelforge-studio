@@ -31,8 +31,8 @@ class StoreGenerationRequest extends FormRequest
     {
         return new NewGenerationData(
             prompt: $this->string('prompt')->toString(),
-            size: $this->enum('size', ImageSize::class) ?? ImageSize::Square,
-            quality: $this->enum('quality', ImageQuality::class) ?? ImageQuality::Medium,
+            size: ImageSize::from($this->validated('size')),
+            quality: ImageQuality::from($this->validated('quality')),
             referenceImages: array_values($this->array('reference_images')),
         );
     }

@@ -3,7 +3,9 @@
 use App\Enums\GenerationStatus;
 use App\Jobs\SubmitGeneration;
 use App\Models\Generation;
+use App\Services\Pixelforge\PixelforgeException;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 
 function runSubmitGeneration(Generation $generation): SubmitGeneration
@@ -82,7 +84,30 @@ it('retries when Pixelforge cannot be reached', function () {
     $generation = Generation::factory()->create();
     Http::fake(['pixelforge.promptedit.dev/v1/generations' => Http::failedConnection()]);
 
-    runSubmitGeneration($generation)->assertReleased(delay: 10);
+    runSubmitGeneration($generation)->assertReleased(delay: 2);
+});
+
+it('waits for a free slot instead of calling Pixelforge when three generations are in flight', function () {
+    Generation::factory()->processing()->count(3)->create();
+    $generation = Generation::factory()->create();
+
+    runSubmitGeneration($generation)->assertReleased(delay: 5);
+
+    Http::assertNothingSent();
+});
+
+it('fails the generation with a generic message and reports it when our request is at fault', function () {
+    Exceptions::fake();
+    $generation = Generation::factory()->create();
+    pixelforgeError(401, 'invalid_api_key');
+
+    runSubmitGeneration($generation)->assertNotReleased();
+
+    expect($generation->fresh())
+        ->status->toBe(GenerationStatus::Failed)
+        ->error_message->toBe('Something went wrong on our side. You were not charged; please try again.');
+
+    Exceptions::assertReported(PixelforgeException::class);
 });
 
 it('fails the generation at no cost when Pixelforge rejects it', function (int $status, string $code) {
@@ -94,11 +119,20 @@ it('fails the generation at no cost when Pixelforge rejects it', function (int $
     expect($generation->fresh())
         ->status->toBe(GenerationStatus::Failed)
         ->error_code->toBe($code)
+        ->error_message->toBe("Pixelforge said {$code}.")
         ->and($generation->fresh()->charge->nanodollars)->toBe(0);
 })->with([
     'content policy' => [400, 'content_policy_violation'],
     'daily limit' => [429, 'daily_limit_exceeded'],
 ]);
+
+it('leaves a generation Pixelforge accepted to Pixelforge when retries run out', function () {
+    $generation = Generation::factory()->submitted()->create();
+
+    (new SubmitGeneration($generation))->failed(null);
+
+    expect($generation->fresh()->status)->toBe(GenerationStatus::Queued);
+});
 
 it('fails the generation at no cost when retries run out', function () {
     $generation = Generation::factory()->create();

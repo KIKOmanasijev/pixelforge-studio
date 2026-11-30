@@ -25,6 +25,7 @@ final readonly class SyncPendingGenerations
 
     /**
      * Webhook delivery is not guaranteed, so poll Pixelforge for generations that went quiet.
+     * Each one is marked as checked, so the next run moves on to others.
      *
      * @return int The number of generations checked.
      */
@@ -43,6 +44,8 @@ final readonly class SyncPendingGenerations
                 );
             } catch (PixelforgeException $exception) {
                 report($exception);
+            } finally {
+                $this->generations->touch($generation);
             }
         }
 

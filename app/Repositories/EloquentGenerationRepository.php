@@ -49,6 +49,16 @@ final class EloquentGenerationRepository implements GenerationRepository
         });
     }
 
+    public function touch(Generation $generation): void
+    {
+        $generation->touch();
+    }
+
+    public function countInFlight(): int
+    {
+        return $this->unfinished()->whereNotNull('pixelforge_id')->count();
+    }
+
     public function paginateForUser(User $user, int $perPage): LengthAwarePaginator
     {
         return $user->generations()
@@ -59,12 +69,19 @@ final class EloquentGenerationRepository implements GenerationRepository
 
     public function unfinishedNotUpdatedSince(CarbonInterface $since, int $limit): Collection
     {
-        return Generation::query()
-            ->whereIn('status', [GenerationStatus::Queued, GenerationStatus::Processing])
+        return $this->unfinished()
             ->whereNotNull('pixelforge_id')
             ->where('updated_at', '<', $since)
             ->oldest('updated_at')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * @return Builder<Generation>
+     */
+    private function unfinished(): Builder
+    {
+        return Generation::query()->whereIn('status', [GenerationStatus::Queued, GenerationStatus::Processing]);
     }
 }

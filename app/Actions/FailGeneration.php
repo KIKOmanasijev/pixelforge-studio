@@ -13,11 +13,12 @@ final readonly class FailGeneration
 
     /**
      * Mark a generation as failed when Pixelforge never accepted it. It costs nothing.
+     * A generation Pixelforge has accepted is left alone: Pixelforge reports its outcome.
      */
     public function handle(Generation $generation, string $errorCode, string $errorMessage): Generation
     {
         return $this->generations->updateWithLock($generation, function (Generation $generation) use ($errorCode, $errorMessage): void {
-            if (! $generation->status->canTransitionTo(GenerationStatus::Failed)) {
+            if ($generation->pixelforge_id !== null || ! $generation->status->canTransitionTo(GenerationStatus::Failed)) {
                 return;
             }
 

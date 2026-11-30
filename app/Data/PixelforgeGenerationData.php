@@ -7,6 +7,7 @@ use App\ValueObjects\Money;
 use App\ValueObjects\TokenRates;
 use App\ValueObjects\TokenUsage;
 use Carbon\CarbonImmutable;
+use InvalidArgumentException;
 
 /**
  * A generation as Pixelforge reports it, in an API response or a webhook.
@@ -42,6 +43,10 @@ final readonly class PixelforgeGenerationData
     {
         $error = $generation['error'] ?? null;
 
+        if ($generation['status'] === GenerationStatus::Succeeded->value && ! isset($generation['usage'])) {
+            throw new InvalidArgumentException("Pixelforge reported {$generation['id']} as succeeded without its usage.");
+        }
+
         return new self(
             id: $generation['id'],
             status: GenerationStatus::from($generation['status']),
@@ -66,16 +71,12 @@ final readonly class PixelforgeGenerationData
     }
 
     /**
-     * What Pixelforge charged for this generation. Only succeeded generations are billed,
-     * at the rates fixed when the generation was created.
+     * What Pixelforge charged for this generation, at the rates fixed when it was created.
+     * Only succeeded generations have usage, so failed and unfinished ones cost nothing.
      */
     public function cost(): Money
     {
-        if ($this->status !== GenerationStatus::Succeeded || $this->usage === null) {
-            return Money::zero();
-        }
-
-        return $this->usage->costAt($this->rates);
+        return $this->usage?->costAt($this->rates) ?? Money::zero();
     }
 
     private static function parseDate(mixed $value): ?CarbonImmutable

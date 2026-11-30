@@ -3,6 +3,8 @@
 use App\Actions\SyncPendingGenerations;
 use App\Enums\GenerationStatus;
 use App\Models\Generation;
+use App\Services\Pixelforge\PixelforgeException;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 
 it('polls Pixelforge for generations that went quiet', function () {
@@ -23,4 +25,16 @@ it('leaves recently updated and finished generations alone', function () {
     expect(app(SyncPendingGenerations::class)->handle())->toBe(0);
 
     Http::assertNothingSent();
+});
+
+it('marks a generation as checked even when Pixelforge cannot answer, so the next run moves on', function () {
+    Exceptions::fake();
+    $this->freezeSecond();
+    $generation = Generation::factory()->processing()->create(['updated_at' => now()->subMinutes(5)]);
+    Http::fake(["pixelforge.promptedit.dev/v1/generations/{$generation->pixelforge_id}" => Http::response(status: 503)]);
+
+    app(SyncPendingGenerations::class)->handle();
+
+    expect($generation->fresh()->updated_at->equalTo(now()))->toBeTrue();
+    Exceptions::assertReported(PixelforgeException::class);
 });
