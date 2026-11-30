@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import GenerationCard from '@/components/generations/GenerationCard.vue';
 import PaginationLinks from '@/components/generations/PaginationLinks.vue';
 import Heading from '@/components/Heading.vue';
+import { isUnfinished } from '@/lib/generations';
 import type { Generation, PaginatedCollection } from '@/types';
 
 const props = defineProps<{
@@ -15,13 +16,7 @@ const emit = defineEmits<{
 }>();
 
 const total = computed(() => props.generations.meta.total);
-const hasUnfinished = computed(() =>
-    props.generations.data.some(
-        (generation) =>
-            generation.status === 'queued' ||
-            generation.status === 'processing',
-    ),
-);
+const hasUnfinished = computed(() => props.generations.data.some(isUnfinished));
 </script>
 
 <template>

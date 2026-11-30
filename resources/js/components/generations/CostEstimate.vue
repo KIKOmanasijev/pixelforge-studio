@@ -21,7 +21,7 @@ defineProps<{
                 Up to {{ formatUsd(estimate) }}
             </p>
             <p v-else class="text-sm text-muted-foreground">
-                Write a prompt to see it
+                Unavailable right now
             </p>
         </div>
         <p class="text-xs text-muted-foreground">

@@ -1,4 +1,9 @@
-import type { GenerationError, ImageQuality, ImageSize } from '@/types';
+import type {
+    Generation,
+    GenerationError,
+    ImageQuality,
+    ImageSize,
+} from '@/types';
 
 export const MAX_PROMPT_LENGTH = 4000;
 
@@ -33,6 +38,10 @@ export const qualityOptions: Record<
     medium: { name: 'Medium', description: 'Balanced detail and price' },
     high: { name: 'High', description: 'Most detail, costs the most' },
 };
+
+export function isUnfinished(generation: Generation): boolean {
+    return generation.status === 'queued' || generation.status === 'processing';
+}
 
 export function sizeLabel(size: ImageSize): string {
     const option = sizeOptions[size];
