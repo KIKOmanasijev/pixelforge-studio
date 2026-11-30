@@ -1,0 +1,28 @@
+<?php
+
+use App\ValueObjects\Money;
+
+it('converts decimal dollar strings to nanodollars and back', function (string $decimal, int $nanodollars, string $formatted) {
+    $money = Money::fromDecimal($decimal);
+
+    expect($money->nanodollars)->toBe($nanodollars)
+        ->and($money->toDecimal())->toBe($formatted);
+})->with([
+    ['12.50', 12_500_000_000, '12.500000000'],
+    ['0.046125000', 46_125_000, '0.046125000'],
+    ['0.000000001', 1, '0.000000001'],
+    ['3', 3_000_000_000, '3.000000000'],
+]);
+
+it('adds a markup rounded half up to the nearest nanodollar', function (int $nanodollars, int $expected) {
+    expect(Money::fromNanodollars($nanodollars)->withMarkup(25)->nanodollars)->toBe($expected);
+})->with([
+    [305_510_000, 381_887_500],
+    [2, 3],
+    [1, 1],
+    [0, 0],
+]);
+
+it('rejects negative amounts', function () {
+    Money::fromNanodollars(-1);
+})->throws(InvalidArgumentException::class);

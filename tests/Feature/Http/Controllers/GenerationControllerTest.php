@@ -1,0 +1,78 @@
+<?php
+
+use App\Enums\GenerationStatus;
+use App\Jobs\SubmitGeneration;
+use App\Models\Generation;
+use App\Models\User;
+use Illuminate\Support\Facades\Queue;
+use Inertia\Testing\AssertableInertia as Assert;
+
+describe('index', function () {
+    it('redirects guests to the login page', function () {
+        $this->get(route('generations.index'))->assertRedirect(route('login'));
+    });
+
+    it('shows only the user\'s own generations', function () {
+        $user = User::factory()->create();
+        $generation = Generation::factory()->succeeded()->for($user)->create();
+        Generation::factory()->create();
+
+        $this->actingAs($user)
+            ->get(route('generations.index'))
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('generations/Index')
+                ->has('generations.data', 1)
+                ->where('generations.data.0.id', $generation->id)
+                ->where('generations.data.0.charge', '0.070700000'));
+    });
+});
+
+describe('store', function () {
+    it('records the generation with its estimate and submits it in the background', function () {
+        Queue::fake([SubmitGeneration::class]);
+        fakePixelforgePricing();
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->post(route('generations.store'), [
+                'prompt' => str_repeat('a', 400),
+                'size' => '1536x1024',
+                'quality' => 'high',
+                'reference_images' => ['https://example.com/a.png', 'https://example.com/b.png'],
+            ])
+            ->assertRedirect(route('generations.index'));
+
+        $generation = Generation::sole();
+
+        expect($generation->user_id)->toBe($user->id)
+            ->and($generation->status)->toBe(GenerationStatus::Queued)
+            ->and($generation->estimated_charge->toDecimal())->toBe('0.467343750')
+            ->and($generation->reference_images)->toBe(['https://example.com/a.png', 'https://example.com/b.png']);
+
+        Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job) => $job->generation->is($generation));
+    });
+
+    it('rejects invalid input', function (array $input, string $field) {
+        Queue::fake([SubmitGeneration::class]);
+
+        $this->actingAs(User::factory()->create())
+            ->post(route('generations.store'), [
+                'prompt' => 'A lighthouse',
+                'size' => '1024x1024',
+                'quality' => 'medium',
+                ...$input,
+            ])
+            ->assertSessionHasErrors($field);
+
+        expect(Generation::count())->toBe(0);
+        Queue::assertNotPushed(SubmitGeneration::class);
+    })->with([
+        'a missing prompt' => [['prompt' => ''], 'prompt'],
+        'a prompt over 4,000 characters' => [['prompt' => str_repeat('a', 4001)], 'prompt'],
+        'an unknown size' => [['size' => '512x512'], 'size'],
+        'an unknown quality' => [['quality' => 'ultra'], 'quality'],
+        'more than four reference images' => [['reference_images' => array_fill(0, 5, 'https://example.com/a.png')], 'reference_images'],
+        'a reference image that is not a URL' => [['reference_images' => ['not-a-url']], 'reference_images.0'],
+        'a non-http reference image' => [['reference_images' => ['ftp://example.com/a.png']], 'reference_images.0'],
+    ]);
+});

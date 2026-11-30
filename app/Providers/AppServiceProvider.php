@@ -2,6 +2,10 @@
 
 namespace App\Providers;
 
+use App\Repositories\EloquentGenerationRepository;
+use App\Repositories\EloquentPixelforgeWebhookEventRepository;
+use App\Repositories\GenerationRepository;
+use App\Repositories\PixelforgeWebhookEventRepository;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
@@ -10,6 +14,16 @@ use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
+    /**
+     * All of the container bindings that should be registered.
+     *
+     * @var array<class-string, class-string>
+     */
+    public array $bindings = [
+        GenerationRepository::class => EloquentGenerationRepository::class,
+        PixelforgeWebhookEventRepository::class => EloquentPixelforgeWebhookEventRepository::class,
+    ];
+
     /**
      * Register any application services.
      */

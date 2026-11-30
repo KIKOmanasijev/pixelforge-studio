@@ -1,0 +1,94 @@
+<?php
+
+namespace App\Services\Pixelforge;
+
+use App\Data\NewGenerationData;
+use App\Data\PixelforgeGenerationData;
+use App\Data\PixelforgePricingData;
+use Closure;
+use Illuminate\Container\Attributes\Config;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+
+final readonly class PixelforgeClient
+{
+    public function __construct(
+        #[Config('services.pixelforge.url')] private string $baseUrl,
+        #[Config('services.pixelforge.key', '')] private string $apiKey,
+    ) {}
+
+    /**
+     * Submit a generation. Our generation's uuid is sent as the Idempotency-Key, so a retried
+     * request returns the generation Pixelforge already created instead of creating (and billing)
+     * a second one. It is also sent as metadata, so webhooks can be matched to our generation.
+     *
+     * @throws PixelforgeException
+     */
+    public function createGeneration(NewGenerationData $data, string $generationUuid): PixelforgeGenerationData
+    {
+        $response = $this->send(fn (PendingRequest $request): Response => $request
+            ->withHeaders(['Idempotency-Key' => $generationUuid])
+            ->post('generations', [
+                'prompt' => $data->prompt,
+                'size' => $data->size->value,
+                'quality' => $data->quality->value,
+                'reference_images' => $data->referenceImages,
+                'metadata' => [PixelforgeGenerationData::GENERATION_UUID_KEY => $generationUuid],
+            ]));
+
+        return PixelforgeGenerationData::fromArray($response->json());
+    }
+
+    /**
+     * @throws PixelforgeException
+     */
+    public function findGeneration(string $id): PixelforgeGenerationData
+    {
+        $response = $this->send(fn (PendingRequest $request): Response => $request->get("generations/{$id}"));
+
+        return PixelforgeGenerationData::fromArray($response->json());
+    }
+
+    /**
+     * The current rates and token rules, used for estimates. Cached briefly because they rarely change.
+     *
+     * @throws PixelforgeException
+     */
+    public function pricing(): PixelforgePricingData
+    {
+        $pricing = Cache::remember('pixelforge.pricing', now()->addMinutes(10), fn (): mixed => $this
+            ->send(fn (PendingRequest $request): Response => $request->get('pricing'))
+            ->json());
+
+        return PixelforgePricingData::fromArray($pricing);
+    }
+
+    /**
+     * @param  Closure(PendingRequest): Response  $callback
+     *
+     * @throws PixelforgeException
+     */
+    private function send(Closure $callback): Response
+    {
+        $request = Http::baseUrl($this->baseUrl)
+            ->withToken($this->apiKey)
+            ->acceptJson()
+            ->connectTimeout(5)
+            ->timeout(15);
+
+        try {
+            $response = $callback($request);
+        } catch (ConnectionException $exception) {
+            throw PixelforgeException::connectionFailed($exception);
+        }
+
+        if ($response->failed()) {
+            throw PixelforgeException::fromResponse($response);
+        }
+
+        return $response;
+    }
+}
