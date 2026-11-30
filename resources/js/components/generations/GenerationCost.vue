@@ -31,7 +31,9 @@ defineProps<{
             </dd>
             <dd v-else class="text-muted-foreground">
                 Pending
-                <span class="block text-xs">Known once it finishes</span>
+                <span class="block text-xs">
+                    The estimate is held from your credits until it finishes
+                </span>
             </dd>
         </div>
     </dl>

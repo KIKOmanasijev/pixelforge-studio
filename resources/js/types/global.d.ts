@@ -1,5 +1,7 @@
 import type { Directive } from 'vue';
+import type { Abilities } from '@/types/admin';
 import type { Auth } from '@/types/auth';
+import type { Credits } from '@/types/credits';
 
 // Extend ImportMeta interface for Vite...
 declare module 'vite/client' {
@@ -20,6 +22,8 @@ declare module '@inertiajs/core' {
             name: string;
             auth: Auth;
             sidebarOpen: boolean;
+            can: Abilities;
+            credits: Credits | null;
             [key: string]: unknown;
         };
     }

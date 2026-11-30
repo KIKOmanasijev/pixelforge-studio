@@ -5,6 +5,8 @@ namespace App\Services\Pixelforge;
 use App\Data\NewGenerationData;
 use App\Data\PixelforgeGenerationData;
 use App\Data\PixelforgePricingData;
+use App\Data\PixelforgeUsageData;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Http\Client\ConnectionException;
@@ -65,6 +67,22 @@ final readonly class PixelforgeClient
             ->json());
 
         return PixelforgePricingData::fromArray($pricing);
+    }
+
+    /**
+     * What Pixelforge billed for this API key on each UTC day from the start date to the end date,
+     * inclusive (at most 92 days). Not cached: operators reconcile against the live numbers.
+     *
+     * @throws PixelforgeException
+     */
+    public function usage(CarbonInterface $startDate, CarbonInterface $endDate): PixelforgeUsageData
+    {
+        $response = $this->send(fn (PendingRequest $request): Response => $request->get('usage', [
+            'start_date' => $startDate->toDateString(),
+            'end_date' => $endDate->toDateString(),
+        ]));
+
+        return PixelforgeUsageData::fromArray($response->json());
     }
 
     /**

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { CircleAlert, Sparkles } from '@lucide/vue';
+import { CircleAlert, Plus, Sparkles, Wallet } from '@lucide/vue';
 import { computed, useTemplateRef } from 'vue';
+import BuyCreditsDialog from '@/components/credits/BuyCreditsDialog.vue';
 import CostEstimate from '@/components/generations/CostEstimate.vue';
 import QualityOptions from '@/components/generations/QualityOptions.vue';
 import ReferenceImageInputs from '@/components/generations/ReferenceImageInputs.vue';
@@ -12,10 +13,13 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { MAX_PROMPT_LENGTH } from '@/lib/generations';
+import { formatUsd, fromNanodollars, toNanodollars } from '@/lib/money';
 import type { ImageQuality, ImageSize } from '@/types';
 
 type Props = {
     estimate: string | null;
+    /** The user's credit balance, null when it is not known. */
+    balance?: string | null;
     estimating?: boolean;
     estimateInvalid?: boolean;
     processing?: boolean;
@@ -23,6 +27,7 @@ type Props = {
 };
 
 const props = withDefaults(defineProps<Props>(), {
+    balance: null,
     estimating: false,
     estimateInvalid: false,
     processing: false,
@@ -45,8 +50,31 @@ const promptLength = computed(() => prompt.value.length);
 const isNearPromptLimit = computed(
     () => promptLength.value >= MAX_PROMPT_LENGTH * 0.9,
 );
+
+// How much more the user needs before they can afford the estimate. The
+// server makes the real check; this only saves a submission that would fail.
+const shortfall = computed(() => {
+    if (props.estimate === null || props.balance === null) {
+        return null;
+    }
+
+    const missing =
+        toNanodollars(props.estimate) - toNanodollars(props.balance);
+
+    return missing > 0n ? fromNanodollars(missing) : null;
+});
+
+const creditsMessage = computed(() =>
+    shortfall.value !== null
+        ? `You need ${formatUsd(shortfall.value)} more credits to generate this image.`
+        : props.errors.credits,
+);
+
 const canSubmit = computed(
-    () => !props.processing && prompt.value.trim() !== '',
+    () =>
+        !props.processing &&
+        prompt.value.trim() !== '' &&
+        shortfall.value === null,
 );
 
 const promptField = useTemplateRef('promptField');
@@ -120,12 +148,35 @@ defineExpose({ focusPrompt });
             :invalid="estimateInvalid"
         />
 
+        <Alert v-if="creditsMessage" id="credits-message">
+            <Wallet aria-hidden="true" />
+            <AlertDescription class="grid gap-3">
+                <p>
+                    {{ creditsMessage }}
+                    <template v-if="balance !== null">
+                        Your balance is {{ formatUsd(balance) }}.
+                    </template>
+                </p>
+                <BuyCreditsDialog>
+                    <Button type="button" size="sm" class="justify-self-start">
+                        <Plus aria-hidden="true" />
+                        Buy credits
+                    </Button>
+                </BuyCreditsDialog>
+            </AlertDescription>
+        </Alert>
+
         <Alert v-if="errors.generation" variant="destructive">
             <CircleAlert aria-hidden="true" />
             <AlertDescription>{{ errors.generation }}</AlertDescription>
         </Alert>
 
-        <Button type="submit" size="lg" :disabled="!canSubmit">
+        <Button
+            type="submit"
+            size="lg"
+            :disabled="!canSubmit"
+            :aria-describedby="creditsMessage ? 'credits-message' : undefined"
+        >
             <Spinner v-if="processing" aria-hidden="true" />
             <Sparkles v-else aria-hidden="true" />
             {{ processing ? 'Submitting…' : 'Generate image' }}

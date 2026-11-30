@@ -23,6 +23,16 @@ it('adds a markup rounded half up to the nearest nanodollar', function (int $nan
     [0, 0],
 ]);
 
+it('formats amounts for people to read, keeping every significant decimal', function (int $nanodollars, string $formatted) {
+    expect(Money::fromNanodollars($nanodollars)->format())->toBe($formatted);
+})->with([
+    [381_887_500, '$0.3818875'],
+    [5_000_000_000, '$5.00'],
+    [1_234_500_000_000, '$1,234.50'],
+    [1, '$0.000000001'],
+    [0, '$0.00'],
+]);
+
 it('rejects negative amounts', function () {
     Money::fromNanodollars(-1);
 })->throws(InvalidArgumentException::class);

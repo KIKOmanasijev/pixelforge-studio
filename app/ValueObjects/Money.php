@@ -49,6 +49,17 @@ final readonly class Money
     }
 
     /**
+     * The amount for people to read, e.g. "$1,234.50" or "$0.3818875": trailing zeros are
+     * dropped, keeping at least two decimals, the same way the frontend's formatUsd does.
+     */
+    public function format(): string
+    {
+        [$whole, $fraction] = explode('.', $this->toDecimal());
+
+        return '$'.number_format((int) $whole).'.'.str_pad(rtrim($fraction, '0'), 2, '0');
+    }
+
+    /**
      * The amount with a percentage added, rounded half up to the nearest nanodollar.
      */
     public function withMarkup(int $percent): self

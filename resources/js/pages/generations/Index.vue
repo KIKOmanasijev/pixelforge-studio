@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Head, useForm, useHttp, usePoll } from '@inertiajs/vue3';
+import { Head, useForm, useHttp, usePage, usePoll } from '@inertiajs/vue3';
 import { watchDebounced } from '@vueuse/core';
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { toast } from 'vue-sonner';
@@ -145,7 +145,7 @@ const hasUnfinishedGenerations = computed(() =>
 
 const { start: startPolling, stop: stopPolling } = usePoll(
     3000,
-    { only: ['generations'] },
+    { only: ['generations', 'credits'] },
     { autoStart: false, mode: 'rest' },
 );
 
@@ -154,6 +154,13 @@ watch(
     (hasUnfinished) => (hasUnfinished ? startPolling() : stopPolling()),
     { immediate: true },
 );
+
+const page = usePage();
+const balance = computed(() => page.props.credits?.balance ?? null);
+
+// A credits error from the server is stale once the balance changes, for
+// example after buying credits from the dialog.
+watch(balance, () => form.clearErrors('credits' as keyof typeof form.errors));
 
 const formSection = useTemplateRef('formSection');
 const generateForm = useTemplateRef('generateForm');
@@ -193,6 +200,7 @@ function reuse(generation: Generation): void {
                     v-model:quality="form.quality"
                     v-model:reference-images="form.reference_images"
                     :estimate="estimate"
+                    :balance="balance"
                     :estimating="estimating"
                     :estimate-invalid="estimateInvalid"
                     :processing="form.processing"

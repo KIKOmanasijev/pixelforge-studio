@@ -2,8 +2,10 @@
 
 use App\Enums\GenerationStatus;
 use App\Jobs\SubmitGeneration;
+use App\Models\CreditPurchase;
 use App\Models\Generation;
 use App\Models\User;
+use App\ValueObjects\Money;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -32,7 +34,7 @@ describe('store', function () {
     it('records the generation with its estimate and submits it in the background', function () {
         Queue::fake([SubmitGeneration::class]);
         fakePixelforgePricing();
-        $user = User::factory()->create();
+        $user = User::factory()->has(CreditPurchase::factory())->create();
 
         $this->actingAs($user)
             ->post(route('generations.store'), [
@@ -52,6 +54,56 @@ describe('store', function () {
 
         Queue::assertPushed(SubmitGeneration::class, fn (SubmitGeneration $job) => $job->generation->is($generation));
     });
+
+    it('creates the generation when the balance exactly covers its estimate', function () {
+        Queue::fake([SubmitGeneration::class]);
+        fakePixelforgePricing();
+        $user = User::factory()->has(CreditPurchase::factory()->state(['amount' => Money::fromDecimal('0.086275')]))->create();
+
+        $this->actingAs($user)
+            ->post(route('generations.store'), ['prompt' => 'A lighthouse', 'size' => '1024x1024', 'quality' => 'medium'])
+            ->assertRedirect(route('generations.index'))
+            ->assertSessionHasNoErrors();
+
+        expect(Generation::sole()->estimated_charge->toDecimal())->toBe('0.086275000');
+        Queue::assertPushed(SubmitGeneration::class);
+    });
+
+    it('blocks the generation when the balance does not cover its estimate', function (Closure $createUser, string $message) {
+        Queue::fake([SubmitGeneration::class]);
+        fakePixelforgePricing();
+        $user = $createUser();
+        $existingGenerations = Generation::count();
+
+        $this->actingAs($user)
+            ->from(route('generations.index'))
+            ->post(route('generations.store'), ['prompt' => 'A lighthouse', 'size' => '1024x1024', 'quality' => 'medium'])
+            ->assertRedirect(route('generations.index'))
+            ->assertSessionHasErrors(['credits' => $message]);
+
+        expect(Generation::count())->toBe($existingGenerations);
+        Queue::assertNotPushed(SubmitGeneration::class);
+    })->with([
+        'no credits' => [
+            fn () => User::factory()->create(),
+            'You need $0.086275 more credits to generate this image.',
+        ],
+        'one nanodollar short' => [
+            fn () => User::factory()->has(CreditPurchase::factory()->state(['amount' => Money::fromNanodollars(86_274_999)]))->create(),
+            'You need $0.000000001 more credits to generate this image.',
+        ],
+        'credits held by an unfinished generation' => [
+            fn () => User::factory()
+                ->has(CreditPurchase::factory()->state(['amount' => Money::fromDecimal('0.1')]))
+                ->has(Generation::factory()->processing()->state(['estimated_charge' => Money::fromDecimal('0.05')]))
+                ->create(),
+            'You need $0.036275 more credits to generate this image.',
+        ],
+        'a balance below zero' => [
+            fn () => User::factory()->has(Generation::factory()->succeeded())->create(),
+            'You need $0.156975 more credits to generate this image.',
+        ],
+    ]);
 
     it('keeps the user on the page with an error when Pixelforge pricing is unavailable', function () {
         Queue::fake([SubmitGeneration::class]);

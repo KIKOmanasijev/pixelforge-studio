@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\GetCreditBalance;
+use App\Enums\CreditPack;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -42,6 +44,33 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
+            'can' => [
+                'viewAdminReport' => $request->user()?->can('viewAdminReport') ?? false,
+            ],
+            'credits' => fn (): ?array => $this->credits($request),
+        ];
+    }
+
+    /**
+     * The user's credit balance and the packs they can buy, as decimal US dollar strings.
+     * Resolved lazily, so partial reloads that leave it out skip the balance query.
+     *
+     * @return array{balance: string, packs: list<array{value: int, amount: string}>}|null
+     */
+    private function credits(Request $request): ?array
+    {
+        $user = $request->user();
+
+        if ($user === null) {
+            return null;
+        }
+
+        return [
+            'balance' => app(GetCreditBalance::class)->handle($user)->toDecimal(),
+            'packs' => array_map(fn (CreditPack $pack): array => [
+                'value' => $pack->value,
+                'amount' => $pack->amount()->toDecimal(),
+            ], CreditPack::cases()),
         ];
     }
 }
