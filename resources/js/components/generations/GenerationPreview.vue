@@ -1,11 +1,23 @@
 <script setup lang="ts">
 import { Clock, ImageOff, TriangleAlert } from '@lucide/vue';
+import { ref, watch } from 'vue';
 import { Spinner } from '@/components/ui/spinner';
 import type { Generation } from '@/types';
 
-defineProps<{
+const props = defineProps<{
     generation: Generation;
 }>();
+
+// The stored link can stop working before we mark it expired, so a broken
+// image falls back to the expired placeholder.
+const imageFailedToLoad = ref(false);
+
+watch(
+    () => props.generation.image_url,
+    () => {
+        imageFailedToLoad.value = false;
+    },
+);
 </script>
 
 <template>
@@ -13,7 +25,7 @@ defineProps<{
         class="relative flex aspect-square items-center justify-center overflow-hidden bg-muted"
     >
         <a
-            v-if="generation.image_url"
+            v-if="generation.image_url && !imageFailedToLoad"
             :href="generation.image_url"
             target="_blank"
             rel="noopener noreferrer"
@@ -24,6 +36,7 @@ defineProps<{
                 :alt="generation.prompt"
                 loading="lazy"
                 class="size-full object-contain"
+                @error="imageFailedToLoad = true"
             />
             <span class="sr-only">Open the full-size image in a new tab</span>
         </a>
@@ -46,11 +59,11 @@ defineProps<{
                     This can take a minute. The status updates on its own.
                 </p>
             </template>
-            <template v-else-if="generation.image_expired">
+            <template v-else-if="generation.image_expired || imageFailedToLoad">
                 <ImageOff class="size-6" aria-hidden="true" />
                 <p class="font-medium text-foreground">Image link expired</p>
                 <p class="text-xs">
-                    Images can be viewed for 24 hours after they are created.
+                    Images expire 24 hours after the generation finishes.
                 </p>
             </template>
             <template v-else>

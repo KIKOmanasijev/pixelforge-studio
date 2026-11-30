@@ -5,7 +5,6 @@ import { qualityOptions } from '@/lib/generations';
 import type { ImageQuality } from '@/types';
 
 defineProps<{
-    qualities: ImageQuality[];
     disabled?: boolean;
 }>();
 
@@ -22,16 +21,16 @@ const quality = defineModel<ImageQuality>({ required: true });
             :disabled="disabled"
         >
             <label
-                v-for="value in qualities"
+                v-for="(option, value) in qualityOptions"
                 :key="value"
                 class="flex cursor-pointer items-baseline gap-3 rounded-lg border p-3 transition-colors hover:bg-accent/50 has-data-[state=checked]:border-primary has-data-[state=checked]:bg-accent has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50"
             >
                 <RadioGroupItem :value="value" class="sr-only" />
                 <span class="w-16 shrink-0 text-sm font-medium">{{
-                    qualityOptions[value].name
+                    option.name
                 }}</span>
                 <span class="text-xs text-muted-foreground">{{
-                    qualityOptions[value].description
+                    option.description
                 }}</span>
             </label>
         </RadioGroup>

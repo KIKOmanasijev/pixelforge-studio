@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Sparkles } from '@lucide/vue';
-import { computed } from 'vue';
+import { CircleAlert, Sparkles } from '@lucide/vue';
+import { computed, useTemplateRef } from 'vue';
 import CostEstimate from '@/components/generations/CostEstimate.vue';
 import QualityOptions from '@/components/generations/QualityOptions.vue';
 import ReferenceImageInputs from '@/components/generations/ReferenceImageInputs.vue';
 import SizeOptions from '@/components/generations/SizeOptions.vue';
 import InputError from '@/components/InputError.vue';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
@@ -14,22 +15,23 @@ import { MAX_PROMPT_LENGTH } from '@/lib/generations';
 import type { ImageQuality, ImageSize } from '@/types';
 
 type Props = {
-    sizes: ImageSize[];
-    qualities: ImageQuality[];
     estimate: string | null;
     estimating?: boolean;
+    estimateInvalid?: boolean;
     processing?: boolean;
     errors?: Partial<Record<string, string>>;
 };
 
 const props = withDefaults(defineProps<Props>(), {
     estimating: false,
+    estimateInvalid: false,
     processing: false,
     errors: () => ({}),
 });
 
 const emit = defineEmits<{
     submit: [];
+    editReferenceImages: [];
 }>();
 
 const prompt = defineModel<string>('prompt', { required: true });
@@ -46,14 +48,23 @@ const isNearPromptLimit = computed(
 const canSubmit = computed(
     () => !props.processing && prompt.value.trim() !== '',
 );
+
+const promptField = useTemplateRef('promptField');
+
+function focusPrompt(): void {
+    promptField.value?.$el.focus({ preventScroll: true });
+}
+
+defineExpose({ focusPrompt });
 </script>
 
 <template>
-    <form class="grid gap-6" @submit.prevent="emit('submit')">
+    <form class="grid gap-6" novalidate @submit.prevent="emit('submit')">
         <div class="grid gap-2">
             <Label for="prompt">Prompt</Label>
             <Textarea
                 id="prompt"
+                ref="promptField"
                 v-model="prompt"
                 name="prompt"
                 rows="4"
@@ -61,12 +72,16 @@ const canSubmit = computed(
                 placeholder="A watercolor fox curled up in a snowy forest at dawn"
                 :maxlength="MAX_PROMPT_LENGTH"
                 :aria-invalid="errors.prompt ? true : undefined"
-                aria-describedby="prompt-length"
+                :aria-describedby="
+                    errors.prompt
+                        ? 'prompt-error prompt-length'
+                        : 'prompt-length'
+                "
                 :disabled="processing"
                 required
             />
             <div class="flex items-start justify-between gap-4">
-                <InputError :message="errors.prompt" />
+                <InputError id="prompt-error" :message="errors.prompt" />
                 <p
                     id="prompt-length"
                     class="ml-auto shrink-0 text-xs tabular-nums"
@@ -83,16 +98,12 @@ const canSubmit = computed(
         </div>
 
         <div class="grid gap-2">
-            <SizeOptions v-model="size" :sizes="sizes" :disabled="processing" />
+            <SizeOptions v-model="size" :disabled="processing" />
             <InputError :message="errors.size" />
         </div>
 
         <div class="grid gap-2">
-            <QualityOptions
-                v-model="quality"
-                :qualities="qualities"
-                :disabled="processing"
-            />
+            <QualityOptions v-model="quality" :disabled="processing" />
             <InputError :message="errors.quality" />
         </div>
 
@@ -100,9 +111,19 @@ const canSubmit = computed(
             v-model="referenceImages"
             :errors="errors"
             :disabled="processing"
+            @edit="emit('editReferenceImages')"
         />
 
-        <CostEstimate :estimate="estimate" :loading="estimating" />
+        <CostEstimate
+            :estimate="estimate"
+            :loading="estimating"
+            :invalid="estimateInvalid"
+        />
+
+        <Alert v-if="errors.generation" variant="destructive">
+            <CircleAlert aria-hidden="true" />
+            <AlertDescription>{{ errors.generation }}</AlertDescription>
+        </Alert>
 
         <Button type="submit" size="lg" :disabled="!canSubmit">
             <Spinner v-if="processing" aria-hidden="true" />

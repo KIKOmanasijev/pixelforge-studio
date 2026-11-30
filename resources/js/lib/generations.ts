@@ -1,6 +1,7 @@
 import type {
-    Generation,
     GenerationError,
+    GenerationErrorCode,
+    GenerationStatus,
     ImageQuality,
     ImageSize,
 } from '@/types';
@@ -39,8 +40,8 @@ export const qualityOptions: Record<
     high: { name: 'High', description: 'Most detail, costs the most' },
 };
 
-export function isUnfinished(generation: Generation): boolean {
-    return generation.status === 'queued' || generation.status === 'processing';
+export function isUnfinished(status: GenerationStatus): boolean {
+    return status === 'queued' || status === 'processing';
 }
 
 export function sizeLabel(size: ImageSize): string {
@@ -49,37 +50,61 @@ export function sizeLabel(size: ImageSize): string {
     return `${option.name} ${option.dimensions}`;
 }
 
-const errorExplanations: Record<string, { title: string; hint: string }> = {
+export type ErrorExplanation = {
+    title: string;
+    hint: string;
+    /** Whether the stored message adds anything the hint does not already say. */
+    showsMessage: boolean;
+    /** Whether trying again straight away can help. */
+    invitesRetry: boolean;
+};
+
+const errorExplanations: Record<GenerationErrorCode, ErrorExplanation> = {
     generation_failed: {
         title: 'The image could not be generated',
         hint: 'Pixelforge could not finish this image. Trying again usually works.',
+        showsMessage: true,
+        invitesRetry: true,
     },
     internal_error: {
-        title: 'Pixelforge had a temporary problem',
-        hint: 'Something went wrong on Pixelforge’s side. Trying again usually works.',
+        title: 'Something went wrong',
+        hint: 'The image could not be created because of a temporary problem. Trying again usually works.',
+        showsMessage: false,
+        invitesRetry: true,
     },
     content_policy_violation: {
         title: 'Prompt rejected',
         hint: 'The prompt was rejected by the content policy. Rephrase it and try again.',
+        showsMessage: true,
+        invitesRetry: true,
     },
     daily_limit_exceeded: {
         title: 'Daily limit reached',
         hint: 'The daily generation limit has been reached. Try again tomorrow.',
+        showsMessage: false,
+        invitesRetry: false,
     },
     submission_failed: {
         title: 'Pixelforge was unavailable',
         hint: 'We could not reach Pixelforge for too long, so the image was never started. Try again in a few minutes.',
+        showsMessage: false,
+        invitesRetry: true,
     },
 };
 
-export function explainError(error: GenerationError): {
-    title: string;
-    hint: string;
-} {
-    return (
-        errorExplanations[error.code] ?? {
-            title: 'Generation failed',
-            hint: error.message,
-        }
-    );
+function isKnownErrorCode(code: string): code is GenerationErrorCode {
+    return Object.hasOwn(errorExplanations, code);
+}
+
+export function explainError(error: GenerationError): ErrorExplanation {
+    if (isKnownErrorCode(error.code)) {
+        return errorExplanations[error.code];
+    }
+
+    return {
+        title: 'Generation failed',
+        hint: error.message,
+        showsMessage: false,
+        invitesRetry: true,
+    };
 }

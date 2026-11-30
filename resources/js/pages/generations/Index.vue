@@ -8,6 +8,7 @@ import GenerationHistory from '@/components/generations/GenerationHistory.vue';
 import Heading from '@/components/Heading.vue';
 import { Card } from '@/components/ui/card';
 import { isUnfinished } from '@/lib/generations';
+import { scrollToElement } from '@/lib/utils';
 import { estimate as estimateRoute, index, store } from '@/routes/generations';
 import type {
     Generation,
@@ -29,8 +30,6 @@ defineOptions({
 
 const props = defineProps<{
     generations: PaginatedCollection<Generation>;
-    sizes: ImageSize[];
-    qualities: ImageQuality[];
 }>();
 
 const form = useForm({
@@ -64,6 +63,18 @@ function submit(): void {
     });
 }
 
+function clearReferenceImageErrors(): void {
+    const fields = Object.keys(form.errors).filter(
+        (field) =>
+            field === 'reference_images' ||
+            field.startsWith('reference_images.'),
+    ) as (keyof typeof form.errors)[];
+
+    if (fields.length > 0) {
+        form.clearErrors(...fields);
+    }
+}
+
 const estimatePayload = computed(() => ({
     prompt: form.prompt,
     size: form.size,
@@ -79,6 +90,9 @@ const estimateRequest = useHttp<
 >({}).transform(() => estimatePayload.value);
 
 const estimate = ref<string | null>(null);
+const estimateInvalid = ref(false);
+// Tracked by hand because a cancelled useHttp request still resets the shared
+// `processing` flag while its replacement is in flight.
 const estimating = ref(true);
 let latestEstimateRequestId = 0;
 
@@ -90,12 +104,18 @@ async function requestEstimate(): Promise<void> {
     estimating.value = true;
 
     try {
-        // Invalid input (422) resolves without calling onSuccess, so the last
-        // good estimate stays until the field errors show up on submit.
-        await estimateRequest.post(estimateRoute.url(), {
+        await estimateRequest.submit(estimateRoute(), {
             onSuccess: (response) => {
                 if (isLatest()) {
                     estimate.value = response.estimated_charge;
+                    estimateInvalid.value = false;
+                }
+            },
+            onError: (errors) => {
+                if (isLatest()) {
+                    estimate.value = null;
+                    estimateInvalid.value = true;
+                    form.setError(errors as typeof form.errors);
                 }
             },
         });
@@ -104,6 +124,7 @@ async function requestEstimate(): Promise<void> {
         // because a newer one replaced it.
         if (isLatest()) {
             estimate.value = null;
+            estimateInvalid.value = false;
         }
     } finally {
         if (isLatest()) {
@@ -117,7 +138,9 @@ watchDebounced(estimatePayload, requestEstimate, { debounce: 300 });
 onMounted(requestEstimate);
 
 const hasUnfinishedGenerations = computed(() =>
-    props.generations.data.some(isUnfinished),
+    props.generations.data.some((generation) =>
+        isUnfinished(generation.status),
+    ),
 );
 
 const { start: startPolling, stop: stopPolling } = usePoll(
@@ -133,6 +156,7 @@ watch(
 );
 
 const formSection = useTemplateRef('formSection');
+const generateForm = useTemplateRef('generateForm');
 
 function reuse(generation: Generation): void {
     form.prompt = generation.prompt;
@@ -141,14 +165,16 @@ function reuse(generation: Generation): void {
     form.reference_images = [...generation.reference_images];
     form.clearErrors();
 
-    formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (formSection.value) {
+        scrollToElement(formSection.value);
+    }
+
+    generateForm.value?.focusPrompt();
 }
 </script>
 
 <template>
     <Head title="Generate" />
-
-    <h1 class="sr-only">Generate</h1>
 
     <div
         class="grid flex-1 items-start gap-8 p-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
@@ -156,25 +182,31 @@ function reuse(generation: Generation): void {
         <section ref="formSection" class="scroll-mt-4">
             <Card class="gap-0 px-6">
                 <Heading
+                    as="h1"
                     title="Generate"
                     description="Describe an image, pick a size and quality, and see the price before you submit."
                 />
                 <GenerateForm
+                    ref="generateForm"
                     v-model:prompt="form.prompt"
                     v-model:size="form.size"
                     v-model:quality="form.quality"
                     v-model:reference-images="form.reference_images"
-                    :sizes="sizes"
-                    :qualities="qualities"
                     :estimate="estimate"
                     :estimating="estimating"
+                    :estimate-invalid="estimateInvalid"
                     :processing="form.processing"
                     :errors="form.errors"
                     @submit="submit"
+                    @edit-reference-images="clearReferenceImageErrors"
                 />
             </Card>
         </section>
 
-        <GenerationHistory :generations="generations" @reuse="reuse" />
+        <GenerationHistory
+            :generations="generations"
+            :statuses-updating="hasUnfinishedGenerations"
+            @reuse="reuse"
+        />
     </div>
 </template>

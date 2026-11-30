@@ -9,6 +9,10 @@ const props = defineProps<{
     meta: PaginatedCollection<unknown>['meta'];
 }>();
 
+const emit = defineEmits<{
+    navigated: [];
+}>();
+
 const previous = computed(() => props.meta.links[0]);
 const next = computed(() => props.meta.links[props.meta.links.length - 1]);
 const pages = computed(() => props.meta.links.slice(1, -1));
@@ -21,7 +25,13 @@ const pages = computed(() => props.meta.links.slice(1, -1));
         class="flex items-center justify-between gap-2 sm:justify-center"
     >
         <Button v-if="previous.url" variant="outline" size="sm" as-child>
-            <Link :href="previous.url" preserve-scroll>
+            <Link
+                :href="previous.url"
+                preserve-scroll
+                preserve-state
+                :only="['generations']"
+                @success="emit('navigated')"
+            >
                 <ChevronLeft aria-hidden="true" />
                 Previous
             </Link>
@@ -47,7 +57,10 @@ const pages = computed(() => props.meta.links.slice(1, -1));
                     <Link
                         :href="page.url"
                         preserve-scroll
+                        preserve-state
+                        :only="['generations']"
                         :aria-current="page.active ? 'page' : undefined"
+                        @success="emit('navigated')"
                     >
                         {{ page.label }}
                     </Link>
@@ -59,7 +72,13 @@ const pages = computed(() => props.meta.links.slice(1, -1));
         </ul>
 
         <Button v-if="next.url" variant="outline" size="sm" as-child>
-            <Link :href="next.url" preserve-scroll>
+            <Link
+                :href="next.url"
+                preserve-scroll
+                preserve-state
+                :only="['generations']"
+                @success="emit('navigated')"
+            >
                 Next
                 <ChevronRight aria-hidden="true" />
             </Link>

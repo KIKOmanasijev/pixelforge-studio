@@ -3,6 +3,7 @@ import { CircleCheck, CircleX } from '@lucide/vue';
 import { computed } from 'vue';
 import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
+import { isUnfinished } from '@/lib/generations';
 import type { GenerationStatus } from '@/types';
 
 const props = defineProps<{
@@ -34,10 +35,7 @@ const appearance = computed(
 
 <template>
     <Badge variant="outline" :class="['border-transparent', appearance.class]">
-        <Spinner
-            v-if="status === 'queued' || status === 'processing'"
-            aria-hidden="true"
-        />
+        <Spinner v-if="isUnfinished(status)" aria-hidden="true" />
         <CircleCheck v-else-if="status === 'succeeded'" aria-hidden="true" />
         <CircleX v-else aria-hidden="true" />
         {{ appearance.label }}

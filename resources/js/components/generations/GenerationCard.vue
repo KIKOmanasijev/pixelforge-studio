@@ -7,7 +7,7 @@ import GenerationPreview from '@/components/generations/GenerationPreview.vue';
 import GenerationStatusBadge from '@/components/generations/GenerationStatusBadge.vue';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { qualityOptions, sizeLabel } from '@/lib/generations';
+import { explainError, qualityOptions, sizeLabel } from '@/lib/generations';
 import type { Generation } from '@/types';
 
 const props = defineProps<{
@@ -60,6 +60,13 @@ const details = computed(() => {
 
     return parts.join(' · ');
 });
+
+const invitesRetry = computed(
+    () =>
+        props.generation.status === 'failed' &&
+        (props.generation.error === null ||
+            explainError(props.generation.error).invitesRetry),
+);
 </script>
 
 <template>
@@ -102,11 +109,7 @@ const details = computed(() => {
                 @click="emit('reuse', generation)"
             >
                 <RotateCcw aria-hidden="true" />
-                {{
-                    generation.status === 'failed'
-                        ? 'Edit and try again'
-                        : 'Reuse settings'
-                }}
+                {{ invitesRetry ? 'Edit and try again' : 'Reuse settings' }}
             </Button>
         </div>
     </Card>

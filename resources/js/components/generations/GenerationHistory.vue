@@ -1,14 +1,16 @@
 <script setup lang="ts">
 import { Images } from '@lucide/vue';
-import { computed } from 'vue';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import GenerationCard from '@/components/generations/GenerationCard.vue';
 import PaginationLinks from '@/components/generations/PaginationLinks.vue';
 import Heading from '@/components/Heading.vue';
 import { isUnfinished } from '@/lib/generations';
+import { scrollToElement } from '@/lib/utils';
 import type { Generation, PaginatedCollection } from '@/types';
 
 const props = defineProps<{
     generations: PaginatedCollection<Generation>;
+    statusesUpdating: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -16,11 +18,57 @@ const emit = defineEmits<{
 }>();
 
 const total = computed(() => props.generations.meta.total);
-const hasUnfinished = computed(() => props.generations.data.some(isUnfinished));
+
+const announcement = ref('');
+
+function describeOutcome(generation: Generation): string {
+    const prompt =
+        generation.prompt.length > 60
+            ? `${generation.prompt.slice(0, 60)}…`
+            : generation.prompt;
+
+    return generation.status === 'succeeded'
+        ? `Image ready: ${prompt}.`
+        : `Image failed: ${prompt}.`;
+}
+
+watch(
+    () => props.generations.data,
+    (current, previous) => {
+        const previousStatuses = new Map(
+            previous.map((generation) => [generation.id, generation.status]),
+        );
+        const finished = current.filter((generation) => {
+            const previousStatus = previousStatuses.get(generation.id);
+
+            return (
+                previousStatus !== undefined &&
+                isUnfinished(previousStatus) &&
+                !isUnfinished(generation.status)
+            );
+        });
+
+        if (finished.length > 0) {
+            announcement.value = finished.map(describeOutcome).join(' ');
+        }
+    },
+);
+
+const historySection = useTemplateRef('historySection');
+
+function scrollToHistory(): void {
+    if (historySection.value) {
+        scrollToElement(historySection.value);
+    }
+}
 </script>
 
 <template>
-    <section class="grid gap-4" aria-labelledby="history-heading">
+    <section
+        ref="historySection"
+        class="grid scroll-mt-4 gap-4"
+        aria-labelledby="history-heading"
+    >
         <div class="flex flex-wrap items-end justify-between gap-2">
             <Heading
                 id="history-heading"
@@ -29,12 +77,12 @@ const hasUnfinished = computed(() => props.generations.data.some(isUnfinished));
                 :description="`${total.toLocaleString('en-US')} generation${total === 1 ? '' : 's'}`"
             />
             <p
-                v-if="hasUnfinished"
+                v-if="statusesUpdating"
                 class="flex items-center gap-2 text-xs text-muted-foreground"
             >
                 <span class="relative flex size-2" aria-hidden="true">
                     <span
-                        class="absolute inline-flex size-full animate-ping rounded-full bg-sky-400 opacity-75"
+                        class="absolute inline-flex size-full rounded-full bg-sky-400 opacity-75 motion-safe:animate-ping"
                     />
                     <span
                         class="relative inline-flex size-2 rounded-full bg-sky-500"
@@ -43,6 +91,8 @@ const hasUnfinished = computed(() => props.generations.data.some(isUnfinished));
                 Statuses update automatically
             </p>
         </div>
+
+        <p class="sr-only" aria-live="polite">{{ announcement }}</p>
 
         <div
             v-if="generations.data.length === 0"
@@ -70,7 +120,10 @@ const hasUnfinished = computed(() => props.generations.data.some(isUnfinished));
                 </li>
             </ul>
 
-            <PaginationLinks :meta="generations.meta" />
+            <PaginationLinks
+                :meta="generations.meta"
+                @navigated="scrollToHistory"
+            />
         </template>
     </section>
 </template>

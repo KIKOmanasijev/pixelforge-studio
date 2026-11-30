@@ -13,6 +13,10 @@ defineProps<{
 
 const urls = defineModel<string[]>({ required: true });
 
+const emit = defineEmits<{
+    edit: [];
+}>();
+
 const urlPlaceholder = 'https://example.com/image.png';
 
 function add(): void {
@@ -23,10 +27,16 @@ function update(index: number, url: string | number): void {
     urls.value = urls.value.map((current, position) =>
         position === index ? String(url) : current,
     );
+    emit('edit');
 }
 
 function remove(index: number): void {
     urls.value = urls.value.filter((_, position) => position !== index);
+    emit('edit');
+}
+
+function errorId(index: number): string {
+    return `reference-image-${index}-error`;
 }
 </script>
 
@@ -56,6 +66,7 @@ function remove(index: number): void {
             <li v-for="(url, index) in urls" :key="index" class="grid gap-1">
                 <div class="flex gap-2">
                     <Input
+                        :id="`reference-image-${index}`"
                         type="url"
                         inputmode="url"
                         :placeholder="urlPlaceholder"
@@ -64,6 +75,11 @@ function remove(index: number): void {
                         :aria-invalid="
                             errors[`reference_images.${index}`]
                                 ? true
+                                : undefined
+                        "
+                        :aria-describedby="
+                            errors[`reference_images.${index}`]
+                                ? errorId(index)
                                 : undefined
                         "
                         :disabled="disabled"
@@ -80,7 +96,10 @@ function remove(index: number): void {
                         <X />
                     </Button>
                 </div>
-                <InputError :message="errors[`reference_images.${index}`]" />
+                <InputError
+                    :id="errorId(index)"
+                    :message="errors[`reference_images.${index}`]"
+                />
             </li>
         </ul>
 
