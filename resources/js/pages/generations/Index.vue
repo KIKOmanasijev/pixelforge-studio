@@ -11,6 +11,7 @@ import { isUnfinished } from '@/lib/generations';
 import { scrollToElement } from '@/lib/utils';
 import { estimate as estimateRoute, index, store } from '@/routes/generations';
 import type {
+    GenerateFormErrors,
     Generation,
     ImageQuality,
     ImageSize,
@@ -159,8 +160,15 @@ const page = usePage();
 const balance = computed(() => page.props.credits?.balance ?? null);
 
 // A credits error from the server is stale once the balance changes, for
-// example after buying credits from the dialog.
-watch(balance, () => form.clearErrors('credits' as keyof typeof form.errors));
+// example after buying credits from the dialog. The server only checks credits
+// once every field is valid, so it is the form's only error and all can go.
+watch(balance, () => {
+    const errors: GenerateFormErrors = form.errors;
+
+    if (errors.credits !== undefined) {
+        form.clearErrors();
+    }
+});
 
 const formSection = useTemplateRef('formSection');
 const generateForm = useTemplateRef('generateForm');

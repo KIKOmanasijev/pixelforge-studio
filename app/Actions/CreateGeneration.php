@@ -8,6 +8,7 @@ use App\Models\Generation;
 use App\Models\User;
 use App\Repositories\CreditRepository;
 use App\Repositories\GenerationRepository;
+use App\ValueObjects\Balance;
 use App\ValueObjects\Money;
 use Illuminate\Validation\ValidationException;
 
@@ -23,8 +24,9 @@ final readonly class CreateGeneration
      * Record the generation with its estimate, then submit it to Pixelforge in the background.
      *
      * The user must be able to afford the estimate. The balance is checked and the generation
-     * created while the user is locked, so two submissions at once cannot both spend the same
-     * credits. From then on the generation holds its estimate until it finishes.
+     * created under a write lock (the user's row on MySQL and Postgres, the database on SQLite),
+     * so two submissions at once cannot both spend the same credits. From then on the generation
+     * holds its estimate until it finishes.
      *
      * @throws ValidationException when the user's credits do not cover the estimate.
      */
@@ -55,9 +57,20 @@ final readonly class CreateGeneration
         }
 
         throw ValidationException::withMessages([
-            'credits' => __('You need :amount more credits to generate this image.', [
-                'amount' => $balance->shortfallFor($estimatedCharge)->format(),
+            'credits' => __('Not enough credits: this image can cost up to :estimate, and you have :balance available.', [
+                'estimate' => $estimatedCharge->format(),
+                'balance' => $this->formatBalance($balance),
             ]),
         ]);
+    }
+
+    /**
+     * The balance for people to read, with a leading minus when the user owes credits, e.g. "-$0.07".
+     */
+    private function formatBalance(Balance $balance): string
+    {
+        $formatted = Money::fromNanodollars(abs($balance->nanodollars))->format();
+
+        return $balance->nanodollars < 0 ? "-{$formatted}" : $formatted;
     }
 }

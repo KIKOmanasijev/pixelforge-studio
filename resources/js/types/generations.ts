@@ -31,3 +31,13 @@ export type Generation = {
     created_at: string | null;
     completed_at: string | null;
 };
+
+/**
+ * Errors shown on the generate form: one per field (reference images by
+ * index, such as "reference_images.0"), plus `credits` when the user cannot
+ * afford the image and `generation` when Pixelforge is unavailable.
+ */
+export type GenerateFormErrors = Partial<Record<string, string>> & {
+    credits?: string;
+    generation?: string;
+};

@@ -18,6 +18,8 @@ class HandleInertiaRequests extends Middleware
      */
     protected $rootView = 'app';
 
+    public function __construct(private readonly GetCreditBalance $getCreditBalance) {}
+
     /**
      * Determines the current asset version.
      *
@@ -52,10 +54,11 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * The user's credit balance and the packs they can buy, as decimal US dollar strings.
-     * Resolved lazily, so partial reloads that leave it out skip the balance query.
+     * The user's available credits, how much unfinished generations hold, and the packs they can
+     * buy, as decimal US dollar strings. Resolved lazily, so partial reloads that leave it out skip
+     * the balance queries.
      *
-     * @return array{balance: string, packs: list<array{value: int, amount: string}>}|null
+     * @return array{balance: string, held: string, packs: list<array{value: int, amount: string}>}|null
      */
     private function credits(Request $request): ?array
     {
@@ -65,8 +68,11 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
+        $credits = $this->getCreditBalance->handle($user);
+
         return [
-            'balance' => app(GetCreditBalance::class)->handle($user)->toDecimal(),
+            'balance' => $credits->available->toDecimal(),
+            'held' => $credits->held->toDecimal(),
             'packs' => array_map(fn (CreditPack $pack): array => [
                 'value' => $pack->value,
                 'amount' => $pack->amount()->toDecimal(),

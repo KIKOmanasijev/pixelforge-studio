@@ -20,8 +20,16 @@ interface CreditRepository
     public function balanceFor(User $user): Balance;
 
     /**
-     * Run the callback in a transaction while the user's row is locked, so decisions that spend
-     * the user's credits (checking the balance, then creating a generation) happen one at a time.
+     * The estimates held by the user's unfinished generations, already left out of their balance.
+     */
+    public function heldFor(User $user): Money;
+
+    /**
+     * Run the callback in a transaction that holds a write lock, so decisions that spend the
+     * user's credits (checking the balance, then creating a generation) happen one at a time.
+     * On MySQL and Postgres the user's row is locked (SELECT ... FOR UPDATE). SQLite has no row
+     * locks; it relies on its database-level write lock, taken when the transaction begins
+     * because the connection uses IMMEDIATE transactions.
      *
      * @template TResult
      *

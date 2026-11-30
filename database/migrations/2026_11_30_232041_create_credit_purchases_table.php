@@ -13,7 +13,7 @@ return new class extends Migration
     {
         Schema::create('credit_purchases', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
+            $table->foreignId('user_id')->nullable()->index()->constrained()->nullOnDelete();
             $table->unsignedBigInteger('amount');
             $table->timestamps();
         });

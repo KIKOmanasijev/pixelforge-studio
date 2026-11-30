@@ -86,24 +86,42 @@ describe('store', function () {
     })->with([
         'no credits' => [
             fn () => User::factory()->create(),
-            'You need $0.086275 more credits to generate this image.',
+            'Not enough credits: this image can cost up to $0.086275, and you have $0.00 available.',
         ],
         'one nanodollar short' => [
             fn () => User::factory()->has(CreditPurchase::factory()->state(['amount' => Money::fromNanodollars(86_274_999)]))->create(),
-            'You need $0.000000001 more credits to generate this image.',
+            'Not enough credits: this image can cost up to $0.086275, and you have $0.086274999 available.',
         ],
         'credits held by an unfinished generation' => [
             fn () => User::factory()
                 ->has(CreditPurchase::factory()->state(['amount' => Money::fromDecimal('0.1')]))
                 ->has(Generation::factory()->processing()->state(['estimated_charge' => Money::fromDecimal('0.05')]))
                 ->create(),
-            'You need $0.036275 more credits to generate this image.',
+            'Not enough credits: this image can cost up to $0.086275, and you have $0.05 available.',
         ],
         'a balance below zero' => [
             fn () => User::factory()->has(Generation::factory()->succeeded())->create(),
-            'You need $0.156975 more credits to generate this image.',
+            'Not enough credits: this image can cost up to $0.086275, and you have -$0.0707 available.',
         ],
     ]);
+
+    it('unblocks generating once a purchase brings a negative balance back above the estimate', function () {
+        Queue::fake([SubmitGeneration::class]);
+        fakePixelforgePricing();
+        $user = User::factory()->has(Generation::factory()->succeeded())->create();
+        $input = ['prompt' => 'A lighthouse', 'size' => '1024x1024', 'quality' => 'medium'];
+
+        $this->actingAs($user)
+            ->post(route('generations.store'), $input)
+            ->assertSessionHasErrors('credits');
+
+        $this->post(route('credit-purchases.store'), ['pack' => 5]);
+
+        $this->post(route('generations.store'), $input)->assertSessionHasNoErrors();
+
+        expect($user->generations()->count())->toBe(2);
+        Queue::assertPushed(SubmitGeneration::class);
+    });
 
     it('keeps the user on the page with an error when Pixelforge pricing is unavailable', function () {
         Queue::fake([SubmitGeneration::class]);

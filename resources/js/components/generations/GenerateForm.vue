@@ -13,8 +13,8 @@ import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { MAX_PROMPT_LENGTH } from '@/lib/generations';
-import { formatUsd, fromNanodollars, toNanodollars } from '@/lib/money';
-import type { ImageQuality, ImageSize } from '@/types';
+import { toNanodollars } from '@/lib/money';
+import type { GenerateFormErrors, ImageQuality, ImageSize } from '@/types';
 
 type Props = {
     estimate: string | null;
@@ -23,7 +23,7 @@ type Props = {
     estimating?: boolean;
     estimateInvalid?: boolean;
     processing?: boolean;
-    errors?: Partial<Record<string, string>>;
+    errors?: GenerateFormErrors;
 };
 
 const props = withDefaults(defineProps<Props>(), {
@@ -51,30 +51,24 @@ const isNearPromptLimit = computed(
     () => promptLength.value >= MAX_PROMPT_LENGTH * 0.9,
 );
 
-// How much more the user needs before they can afford the estimate. The
-// server makes the real check; this only saves a submission that would fail.
-const shortfall = computed(() => {
-    if (props.estimate === null || props.balance === null) {
-        return null;
-    }
-
-    const missing =
-        toNanodollars(props.estimate) - toNanodollars(props.balance);
-
-    return missing > 0n ? fromNanodollars(missing) : null;
-});
+// The server makes the real check; this only saves a submission that would
+// fail. The estimate and the balance are both on screen already.
+const cannotAfford = computed(
+    () =>
+        props.estimate !== null &&
+        props.balance !== null &&
+        toNanodollars(props.estimate) > toNanodollars(props.balance),
+);
 
 const creditsMessage = computed(() =>
-    shortfall.value !== null
-        ? `You need ${formatUsd(shortfall.value)} more credits to generate this image.`
+    cannotAfford.value
+        ? 'Not enough credits for this image.'
         : props.errors.credits,
 );
 
 const canSubmit = computed(
     () =>
-        !props.processing &&
-        prompt.value.trim() !== '' &&
-        shortfall.value === null,
+        !props.processing && prompt.value.trim() !== '' && !cannotAfford.value,
 );
 
 const promptField = useTemplateRef('promptField');
@@ -151,12 +145,7 @@ defineExpose({ focusPrompt });
         <Alert v-if="creditsMessage" id="credits-message">
             <Wallet aria-hidden="true" />
             <AlertDescription class="grid gap-3">
-                <p>
-                    {{ creditsMessage }}
-                    <template v-if="balance !== null">
-                        Your balance is {{ formatUsd(balance) }}.
-                    </template>
-                </p>
+                <p>{{ creditsMessage }}</p>
                 <BuyCreditsDialog>
                     <Button type="button" size="sm" class="justify-self-start">
                         <Plus aria-hidden="true" />

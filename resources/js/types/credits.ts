@@ -9,6 +9,9 @@ export type CreditPack = {
  * balance can be negative if a generation ended up costing more than its estimate.
  */
 export type Credits = {
+    /** What the user can spend now. */
     balance: string;
+    /** The "up to" estimates held by unfinished generations until they finish. */
+    held: string;
     packs: CreditPack[];
 };

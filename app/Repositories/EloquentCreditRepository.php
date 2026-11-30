@@ -28,6 +28,18 @@ final class EloquentCreditRepository implements CreditRepository
         return Balance::of(Money::fromNanodollars($purchased), Money::fromNanodollars($spent));
     }
 
+    /**
+     * Matches the balance: a generation without a charge is unfinished and holds its estimate.
+     */
+    public function heldFor(User $user): Money
+    {
+        return Money::fromNanodollars((int) $user->generations()->whereNull('charge')->sum('estimated_charge'));
+    }
+
+    /**
+     * FOR UPDATE is ignored on SQLite, where the IMMEDIATE transaction already holds the
+     * database's write lock (see the sqlite connection in config/database.php).
+     */
     public function whileUserIsLocked(User $user, Closure $callback): mixed
     {
         return DB::transaction(function () use ($user, $callback): mixed {

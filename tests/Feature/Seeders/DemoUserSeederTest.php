@@ -15,7 +15,7 @@ it('creates a verified regular user and a verified admin with ten dollars each',
         ->and($admin->is_admin)->toBeTrue()
         ->and($regular->email_verified_at)->not->toBeNull()
         ->and(Hash::check('password', $admin->password))->toBeTrue()
-        ->and(app(GetCreditBalance::class)->handle($regular)->toDecimal())->toBe('10.000000000');
+        ->and(app(GetCreditBalance::class)->handle($regular)->available->toDecimal())->toBe('10.000000000');
 });
 
 it('can run on every deploy without duplicating users or credits', function () {
