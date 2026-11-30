@@ -14,16 +14,20 @@ use Illuminate\Validation\Rule;
 class PixelforgeWebhookRequest extends FormRequest
 {
     /**
+     * Only generation events carry a generation; other events (such as a dashboard "ping") are just acknowledged.
+     *
      * @return array<string, array<int, ValidationRule|array<mixed>|string>>
      */
     public function rules(): array
     {
+        $isGenerationEvent = $this->string('type')->startsWith('generation.');
+
         return [
             'id' => ['required', 'string'],
             'type' => ['required', 'string'],
-            'data.object' => ['required_unless:type,ping', 'array'],
-            'data.object.id' => ['required_with:data.object', 'string'],
-            'data.object.status' => ['required_with:data.object', Rule::enum(GenerationStatus::class)],
+            'data.object' => [Rule::excludeUnless($isGenerationEvent), 'required', 'array'],
+            'data.object.id' => [Rule::excludeUnless($isGenerationEvent), 'required', 'string'],
+            'data.object.status' => [Rule::excludeUnless($isGenerationEvent), 'required', Rule::enum(GenerationStatus::class)],
         ];
     }
 

@@ -103,6 +103,7 @@ it('acknowledges events it has nothing to apply to', function (array $event) {
     expect(PixelforgeWebhookEvent::sole()->generation_id)->toBeNull();
 })->with([
     'a ping' => [['id' => 'evt_PING', 'object' => 'event', 'type' => 'ping', 'created_at' => '2026-11-04T14:03:29Z', 'data' => []]],
+    'a ping with an object' => [['id' => 'evt_PING', 'object' => 'event', 'type' => 'ping', 'created_at' => '2026-11-04T14:03:29Z', 'data' => ['object' => ['message' => 'Test event']]]],
     'an unknown generation' => fn () => pixelforgeEvent('generation.succeeded', [...pixelforgeFixture('generation'), 'id' => 'gen_UNKNOWN']),
 ]);
 
