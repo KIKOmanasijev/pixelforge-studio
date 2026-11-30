@@ -11,14 +11,9 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
-import {
-    formatReportDate,
-    MAX_REPORT_DAYS,
-    utcDaysBefore,
-    utcToday,
-} from '@/lib/report';
+import { formatReportDate, MAX_REPORT_DAYS, utcDaysBefore } from '@/lib/report';
 import { report as reportRoute } from '@/routes/admin';
-import type { AdminReport } from '@/types';
+import type { AdminReport, PixelforgeReconciliation } from '@/types';
 
 defineOptions({
     layout: {
@@ -33,9 +28,9 @@ defineOptions({
 
 const props = defineProps<{
     report: AdminReport;
+    /** Deferred: loads after the page, undefined until then. */
+    reconciliation?: PixelforgeReconciliation;
 }>();
-
-const today = utcToday();
 
 const form = useForm({
     start_date: props.report.start_date,
@@ -47,8 +42,8 @@ function show(): void {
 }
 
 function showLastDays(days: number): void {
-    form.end_date = today;
-    form.start_date = utcDaysBefore(today, days - 1);
+    form.end_date = props.report.today;
+    form.start_date = utcDaysBefore(props.report.today, days - 1);
     show();
 }
 </script>
@@ -71,7 +66,7 @@ function showLastDays(days: number): void {
                         id="start_date"
                         v-model="form.start_date"
                         type="date"
-                        :max="form.end_date || today"
+                        :max="form.end_date || report.today"
                         required
                         :aria-invalid="
                             form.errors.start_date ? true : undefined
@@ -85,7 +80,7 @@ function showLastDays(days: number): void {
                         v-model="form.end_date"
                         type="date"
                         :min="form.start_date"
-                        :max="today"
+                        :max="report.today"
                         required
                         :aria-invalid="form.errors.end_date ? true : undefined"
                     />
@@ -118,7 +113,7 @@ function showLastDays(days: number): void {
             </div>
         </Card>
 
-        <ReconciliationNotice :report="report" />
+        <ReconciliationNotice :reconciliation="reconciliation" />
 
         <section class="grid gap-3" aria-labelledby="summary-heading">
             <Heading
@@ -127,7 +122,7 @@ function showLastDays(days: number): void {
                 title="Totals"
                 :description="`${formatReportDate(report.start_date)} to ${formatReportDate(report.end_date)}`"
             />
-            <ReportSummary :report="report" />
+            <ReportSummary :report="report" :reconciliation="reconciliation" />
         </section>
 
         <section class="grid gap-3" aria-labelledby="days-heading">
@@ -135,10 +130,14 @@ function showLastDays(days: number): void {
                 id="days-heading"
                 variant="small"
                 title="By day"
-                description="Our records next to what Pixelforge billed. Expand a day to see each user."
+                description="Our records next to what Pixelforge billed (GET /v1/usage). Expand a day to see each user."
             />
             <Card class="py-2">
-                <DailyReportTable :report="report" class="px-2" />
+                <DailyReportTable
+                    :report="report"
+                    :reconciliation="reconciliation"
+                    class="px-2"
+                />
             </Card>
         </section>
 

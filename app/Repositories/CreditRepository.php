@@ -4,8 +4,8 @@ namespace App\Repositories;
 
 use App\Models\CreditPurchase;
 use App\Models\User;
-use App\ValueObjects\Balance;
 use App\ValueObjects\Money;
+use App\ValueObjects\SignedMoney;
 use Closure;
 
 interface CreditRepository
@@ -17,7 +17,7 @@ interface CreditRepository
      * holds its worst-case estimate; a finished one costs its charge, which is zero when it failed.
      * It is derived from the purchases and generations every time, so it can never drift.
      */
-    public function balanceFor(User $user): Balance;
+    public function balanceFor(User $user): SignedMoney;
 
     /**
      * The estimates held by the user's unfinished generations, already left out of their balance.

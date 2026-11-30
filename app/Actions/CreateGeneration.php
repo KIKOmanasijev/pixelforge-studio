@@ -8,7 +8,6 @@ use App\Models\Generation;
 use App\Models\User;
 use App\Repositories\CreditRepository;
 use App\Repositories\GenerationRepository;
-use App\ValueObjects\Balance;
 use App\ValueObjects\Money;
 use Illuminate\Validation\ValidationException;
 
@@ -59,18 +58,8 @@ final readonly class CreateGeneration
         throw ValidationException::withMessages([
             'credits' => __('Not enough credits: this image can cost up to :estimate, and you have :balance available.', [
                 'estimate' => $estimatedCharge->format(),
-                'balance' => $this->formatBalance($balance),
+                'balance' => $balance->format(),
             ]),
         ]);
-    }
-
-    /**
-     * The balance for people to read, with a leading minus when the user owes credits, e.g. "-$0.07".
-     */
-    private function formatBalance(Balance $balance): string
-    {
-        $formatted = Money::fromNanodollars(abs($balance->nanodollars))->format();
-
-        return $balance->nanodollars < 0 ? "-{$formatted}" : $formatted;
     }
 }

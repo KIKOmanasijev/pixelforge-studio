@@ -43,6 +43,22 @@ class ProfileUpdateTest extends TestCase
         $this->assertNull($user->email_verified_at);
     }
 
+    public function test_updating_the_profile_cannot_make_the_user_an_admin()
+    {
+        $user = User::factory()->create();
+
+        $this
+            ->actingAs($user)
+            ->patch(route('profile.update'), [
+                'name' => 'Test User',
+                'email' => $user->email,
+                'is_admin' => true,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertFalse($user->refresh()->is_admin);
+    }
+
     public function test_email_is_stored_in_lowercase_so_the_user_can_still_log_in()
     {
         $user = User::factory()->create();

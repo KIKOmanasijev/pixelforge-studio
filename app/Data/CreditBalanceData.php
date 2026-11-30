@@ -2,8 +2,8 @@
 
 namespace App\Data;
 
-use App\ValueObjects\Balance;
 use App\ValueObjects\Money;
+use App\ValueObjects\SignedMoney;
 
 /**
  * A user's credits: what they have available to spend, and how much of what they bought is
@@ -12,7 +12,7 @@ use App\ValueObjects\Money;
 final readonly class CreditBalanceData
 {
     public function __construct(
-        public Balance $available,
+        public SignedMoney $available,
         public Money $held,
     ) {}
 }

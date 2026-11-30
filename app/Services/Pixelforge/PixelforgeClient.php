@@ -14,6 +14,7 @@ use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use InvalidArgumentException;
 
 final readonly class PixelforgeClient
 {
@@ -71,18 +72,29 @@ final readonly class PixelforgeClient
 
     /**
      * What Pixelforge billed for this API key on each UTC day from the start date to the end date,
-     * inclusive (at most 92 days). Not cached: operators reconcile against the live numbers.
+     * inclusive (at most 92 days). Each range is cached for a minute, so reloading the admin report
+     * stays close to live without spending the account's 60 requests a minute. Failures are not cached.
      *
-     * @throws PixelforgeException
+     * @throws PixelforgeException also when the response does not have the documented shape.
      */
     public function usage(CarbonInterface $startDate, CarbonInterface $endDate): PixelforgeUsageData
     {
-        $response = $this->send(fn (PendingRequest $request): Response => $request->get('usage', [
-            'start_date' => $startDate->toDateString(),
-            'end_date' => $endDate->toDateString(),
-        ]));
+        $query = ['start_date' => $startDate->toDateString(), 'end_date' => $endDate->toDateString()];
 
-        return PixelforgeUsageData::fromArray($response->json());
+        $usage = Cache::remember("pixelforge.usage.{$query['start_date']}.{$query['end_date']}", 60, function () use ($query): array {
+            $response = $this->send(fn (PendingRequest $request): Response => $request->get('usage', $query));
+            $usage = $response->json();
+
+            try {
+                PixelforgeUsageData::fromArray(is_array($usage) ? $usage : []);
+            } catch (InvalidArgumentException $exception) {
+                throw PixelforgeException::invalidResponse($response, $exception);
+            }
+
+            return $usage;
+        });
+
+        return PixelforgeUsageData::fromArray($usage);
     }
 
     /**

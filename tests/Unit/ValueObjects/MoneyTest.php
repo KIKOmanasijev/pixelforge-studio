@@ -36,3 +36,7 @@ it('formats amounts for people to read, keeping every significant decimal', func
 it('rejects negative amounts', function () {
     Money::fromNanodollars(-1);
 })->throws(InvalidArgumentException::class);
+
+it('adds two amounts exactly', function () {
+    expect(Money::fromDecimal('0.070700000')->plus(Money::fromDecimal('0.381887500'))->toDecimal())->toBe('0.452587500');
+});

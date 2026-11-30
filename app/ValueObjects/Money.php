@@ -59,6 +59,19 @@ final readonly class Money
         return '$'.number_format((int) $whole).'.'.str_pad(rtrim($fraction, '0'), 2, '0');
     }
 
+    public function plus(self $other): self
+    {
+        return new self($this->nanodollars + $other->nanodollars);
+    }
+
+    /**
+     * This amount minus another, which is negative when the other is larger.
+     */
+    public function minus(self $other): SignedMoney
+    {
+        return SignedMoney::difference($this, $other);
+    }
+
     /**
      * The amount with a percentage added, rounded half up to the nearest nanodollar.
      */

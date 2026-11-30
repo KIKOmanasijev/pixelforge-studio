@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue';
-import { ref } from 'vue';
-import ReconciliationBadge from '@/components/admin/ReconciliationBadge.vue';
+import { computed, ref } from 'vue';
+import ReconciliationStatus from '@/components/admin/ReconciliationStatus.vue';
 import UserLabel from '@/components/admin/UserLabel.vue';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
     Table,
     TableBody,
@@ -14,10 +15,17 @@ import {
 } from '@/components/ui/table';
 import { formatUsd } from '@/lib/money';
 import { formatReportDate, isNegative } from '@/lib/report';
-import type { AdminReport, ReportDay } from '@/types';
+import type {
+    AdminReport,
+    PixelforgeReconciliation,
+    Reconciliation,
+    ReportDay,
+} from '@/types';
 
-defineProps<{
+const props = defineProps<{
     report: AdminReport;
+    /** Undefined while Pixelforge's usage loads. */
+    reconciliation: PixelforgeReconciliation | undefined;
 }>();
 
 const expandedDays = ref(new Set<string>());
@@ -32,12 +40,30 @@ function toggle(day: ReportDay): void {
     expandedDays.value = expanded;
 }
 
-function isQuiet(day: ReportDay): boolean {
-    return (
-        day.totals.succeeded + day.totals.failed === 0 &&
-        (day.pixelforge?.generations ?? 0) === 0
-    );
+/** Undefined while loading, null when Pixelforge's usage is unavailable. */
+function reconciliationFor(day: ReportDay): Reconciliation | null | undefined {
+    if (props.reconciliation === undefined) {
+        return undefined;
+    }
+
+    return props.reconciliation.failure === null
+        ? (props.reconciliation.days[day.date] ?? null)
+        : null;
 }
+
+const rows = computed(() =>
+    props.report.days.map((day) => {
+        const comparison = reconciliationFor(day);
+
+        return {
+            day,
+            comparison,
+            isQuiet:
+                day.totals.succeeded + day.totals.failed === 0 &&
+                (comparison?.billed.generations ?? 0) === 0,
+        };
+    }),
+);
 </script>
 
 <template>
@@ -70,16 +96,33 @@ function isQuiet(day: ReportDay): boolean {
                         GET /v1/usage
                     </span>
                 </TableHead>
-                <TableHead class="text-right">Profit</TableHead>
-                <TableHead>Check</TableHead>
+                <TableHead class="text-right">
+                    Profit
+                    <span
+                        class="block text-xs font-normal text-muted-foreground"
+                    >
+                        our records
+                    </span>
+                </TableHead>
+                <TableHead>
+                    vs Pixelforge
+                    <span
+                        class="block text-xs font-normal text-muted-foreground"
+                    >
+                        provider cost must match
+                    </span>
+                </TableHead>
             </TableRow>
         </TableHeader>
         <TableBody>
-            <template v-for="day in report.days" :key="day.date">
+            <template
+                v-for="{ day, comparison, isQuiet } in rows"
+                :key="day.date"
+            >
                 <TableRow
                     :class="[
-                        isQuiet(day) && 'text-muted-foreground',
-                        day.reconciliation?.matches === false &&
+                        isQuiet && 'text-muted-foreground',
+                        comparison?.matches === false &&
                             'bg-red-500/5 hover:bg-red-500/10',
                     ]"
                 >
@@ -120,11 +163,16 @@ function isQuiet(day: ReportDay): boolean {
                         {{ formatUsd(day.totals.provider_cost) }}
                     </TableCell>
                     <TableCell class="text-right tabular-nums">
-                        <template v-if="day.pixelforge">
-                            {{ formatUsd(day.pixelforge.cost) }}
+                        <Skeleton
+                            v-if="comparison === undefined"
+                            class="ml-auto h-4 w-16"
+                            aria-hidden="true"
+                        />
+                        <template v-else-if="comparison">
+                            {{ formatUsd(comparison.billed.cost) }}
                             <span class="block text-xs text-muted-foreground">
                                 {{
-                                    day.pixelforge.generations.toLocaleString(
+                                    comparison.billed.generations.toLocaleString(
                                         'en-US',
                                     )
                                 }}
@@ -133,18 +181,28 @@ function isQuiet(day: ReportDay): boolean {
                         </template>
                         <span v-else class="text-muted-foreground">—</span>
                     </TableCell>
-                    <TableCell
-                        :class="[
-                            'text-right tabular-nums',
-                            isNegative(day.totals.profit) &&
-                                'text-red-700 dark:text-red-300',
-                        ]"
-                    >
-                        {{ formatUsd(day.totals.profit) }}
+                    <TableCell class="text-right tabular-nums">
+                        <span
+                            :class="
+                                isNegative(day.totals.profit) &&
+                                'text-red-700 dark:text-red-300'
+                            "
+                        >
+                            {{ formatUsd(day.totals.profit) }}
+                        </span>
+                        <span
+                            v-if="comparison?.matches === false"
+                            class="block text-xs text-red-700 dark:text-red-300"
+                        >
+                            {{ formatUsd(comparison.profit) }} by Pixelforge's
+                            bill
+                        </span>
                     </TableCell>
                     <TableCell>
-                        <ReconciliationBadge
-                            :reconciliation="day.reconciliation"
+                        <ReconciliationStatus
+                            :reconciliation="comparison"
+                            :day="day"
+                            :in-progress="day.date === report.today"
                         />
                     </TableCell>
                 </TableRow>
@@ -202,13 +260,18 @@ function isQuiet(day: ReportDay): boolean {
                     {{ formatUsd(report.totals.provider_cost) }}
                 </TableCell>
                 <TableCell class="text-right tabular-nums">
-                    <template v-if="report.pixelforge">
-                        {{ formatUsd(report.pixelforge.cost) }}
+                    <Skeleton
+                        v-if="reconciliation === undefined"
+                        class="ml-auto h-4 w-16"
+                        aria-hidden="true"
+                    />
+                    <template v-else-if="reconciliation.total">
+                        {{ formatUsd(reconciliation.total.billed.cost) }}
                         <span
                             class="block text-xs font-normal text-muted-foreground"
                         >
                             {{
-                                report.pixelforge.generations.toLocaleString(
+                                reconciliation.total.billed.generations.toLocaleString(
                                     'en-US',
                                 )
                             }}
@@ -217,18 +280,30 @@ function isQuiet(day: ReportDay): boolean {
                     </template>
                     <span v-else class="text-muted-foreground">—</span>
                 </TableCell>
-                <TableCell
-                    :class="[
-                        'text-right tabular-nums',
-                        isNegative(report.totals.profit) &&
-                            'text-red-700 dark:text-red-300',
-                    ]"
-                >
-                    {{ formatUsd(report.totals.profit) }}
+                <TableCell class="text-right tabular-nums">
+                    <span
+                        :class="
+                            isNegative(report.totals.profit) &&
+                            'text-red-700 dark:text-red-300'
+                        "
+                    >
+                        {{ formatUsd(report.totals.profit) }}
+                    </span>
+                    <span
+                        v-if="reconciliation?.total?.matches === false"
+                        class="block text-xs text-red-700 dark:text-red-300"
+                    >
+                        {{ formatUsd(reconciliation.total.profit) }} by
+                        Pixelforge's bill
+                    </span>
                 </TableCell>
                 <TableCell>
-                    <ReconciliationBadge
-                        :reconciliation="report.reconciliation"
+                    <ReconciliationStatus
+                        :reconciliation="
+                            reconciliation === undefined
+                                ? undefined
+                                : reconciliation.total
+                        "
                     />
                 </TableCell>
             </TableRow>

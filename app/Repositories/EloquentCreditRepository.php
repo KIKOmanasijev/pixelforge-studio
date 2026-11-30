@@ -4,8 +4,8 @@ namespace App\Repositories;
 
 use App\Models\CreditPurchase;
 use App\Models\User;
-use App\ValueObjects\Balance;
 use App\ValueObjects\Money;
+use App\ValueObjects\SignedMoney;
 use Closure;
 use Illuminate\Support\Facades\DB;
 
@@ -20,12 +20,12 @@ final class EloquentCreditRepository implements CreditRepository
      * A generation's charge is set once, in the same update that finishes it, so a null charge
      * means the generation is unfinished and its estimate is held instead.
      */
-    public function balanceFor(User $user): Balance
+    public function balanceFor(User $user): SignedMoney
     {
         $purchased = (int) $user->creditPurchases()->sum('amount');
         $spent = (int) $user->generations()->sum(DB::raw('coalesce(charge, estimated_charge)'));
 
-        return Balance::of(Money::fromNanodollars($purchased), Money::fromNanodollars($spent));
+        return Money::fromNanodollars($purchased)->minus(Money::fromNanodollars($spent));
     }
 
     /**

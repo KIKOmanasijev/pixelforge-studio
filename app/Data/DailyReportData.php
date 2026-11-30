@@ -4,25 +4,22 @@ namespace App\Data;
 
 /**
  * One UTC day of the admin report: our totals for the generations that completed that day,
- * per user and together, next to what Pixelforge billed for the day.
+ * per user and together, and the generations that may not be settled in them yet.
  */
 final readonly class DailyReportData
 {
     /**
      * @param  list<UserTotalsData>  $users
-     * @param  PixelforgeDailyUsageData|null  $pixelforge  Null when Pixelforge's usage could not be loaded.
+     * @param  int  $unfinished  Generations created this day that have not finished yet.
+     * @param  int  $gaveUp  Generations we gave up submitting this day, which Pixelforge may still have billed.
      */
     public function __construct(
         public string $date,
         public GenerationTotalsData $totals,
         public array $users,
-        public ?PixelforgeDailyUsageData $pixelforge,
+        public int $unfinished,
+        public int $gaveUp,
     ) {}
-
-    public function reconciliation(): ?ReconciliationData
-    {
-        return $this->pixelforge === null ? null : ReconciliationData::compare($this->totals, $this->pixelforge);
-    }
 
     /**
      * @return array<string, mixed>
@@ -33,8 +30,8 @@ final readonly class DailyReportData
             'date' => $this->date,
             'totals' => $this->totals->toArray(),
             'users' => array_map(fn (UserTotalsData $user): array => $user->toArray(), $this->users),
-            'pixelforge' => $this->pixelforge?->toArray(),
-            'reconciliation' => $this->reconciliation()?->toArray(),
+            'unfinished' => $this->unfinished,
+            'gave_up' => $this->gaveUp,
         ];
     }
 }

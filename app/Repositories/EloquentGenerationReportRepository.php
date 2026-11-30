@@ -8,6 +8,7 @@ use App\Enums\GenerationStatus;
 use App\Models\Generation;
 use App\ValueObjects\Money;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 
 final class EloquentGenerationReportRepository implements GenerationReportRepository
 {
@@ -47,5 +48,38 @@ final class EloquentGenerationReportRepository implements GenerationReportReposi
         }
 
         return $usersByDay;
+    }
+
+    public function unsettledByDay(CarbonImmutable $startDate, CarbonImmutable $endDate): array
+    {
+        $unfinishedStatuses = [GenerationStatus::Queued, GenerationStatus::Processing];
+        $isUnfinished = sprintf("status in ('%s', '%s')", GenerationStatus::Queued->value, GenerationStatus::Processing->value);
+        $day = "date(case when {$isUnfinished} then created_at else completed_at end)";
+
+        $rows = Generation::query()
+            ->toBase()
+            ->where(fn (Builder $query) => $query
+                ->whereIn('status', $unfinishedStatuses)
+                ->where('created_at', '>=', $startDate->startOfDay())
+                ->where('created_at', '<', $endDate->addDay()->startOfDay()))
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', GenerationStatus::Failed)
+                ->where('error_code', Generation::SUBMISSION_FAILED)
+                ->where('completed_at', '>=', $startDate->startOfDay())
+                ->where('completed_at', '<', $endDate->addDay()->startOfDay()))
+            ->selectRaw("{$day} as day")
+            ->selectRaw("count(case when {$isUnfinished} then 1 end) as unfinished")
+            ->selectRaw("count(case when not {$isUnfinished} then 1 end) as gave_up")
+            ->groupByRaw($day)
+            ->orderBy('day')
+            ->get();
+
+        $unsettledByDay = [];
+
+        foreach ($rows as $row) {
+            $unsettledByDay[(string) $row->day] = ['unfinished' => (int) $row->unfinished, 'gave_up' => (int) $row->gave_up];
+        }
+
+        return $unsettledByDay;
     }
 }

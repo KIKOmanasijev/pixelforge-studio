@@ -3,7 +3,7 @@
 namespace App\Data;
 
 use App\ValueObjects\Money;
-use App\ValueObjects\MoneyDifference;
+use App\ValueObjects\SignedMoney;
 
 /**
  * Totals over a set of finished generations: how many succeeded and failed, what users were
@@ -28,17 +28,17 @@ final readonly class GenerationTotalsData
         return new self(
             succeeded: $this->succeeded + $other->succeeded,
             failed: $this->failed + $other->failed,
-            creditSpend: Money::fromNanodollars($this->creditSpend->nanodollars + $other->creditSpend->nanodollars),
-            providerCost: Money::fromNanodollars($this->providerCost->nanodollars + $other->providerCost->nanodollars),
+            creditSpend: $this->creditSpend->plus($other->creditSpend),
+            providerCost: $this->providerCost->plus($other->providerCost),
         );
     }
 
     /**
-     * Credit spend minus provider cost.
+     * Credit spend minus provider cost, as we recorded it.
      */
-    public function profit(): MoneyDifference
+    public function profit(): SignedMoney
     {
-        return MoneyDifference::between($this->creditSpend, $this->providerCost);
+        return $this->creditSpend->minus($this->providerCost);
     }
 
     /**

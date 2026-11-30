@@ -5,11 +5,8 @@ namespace App\Actions;
 use App\Data\AdminReportData;
 use App\Data\DailyReportData;
 use App\Data\GenerationTotalsData;
-use App\Data\PixelforgeUsageData;
 use App\Data\UserTotalsData;
-use App\Facades\Pixelforge;
 use App\Repositories\GenerationReportRepository;
-use App\Services\Pixelforge\PixelforgeException;
 use Carbon\CarbonImmutable;
 
 final readonly class BuildAdminReport
@@ -18,13 +15,12 @@ final readonly class BuildAdminReport
 
     /**
      * Credit spend, provider costs and profit for each UTC day and each user from the start date
-     * to the end date, inclusive, next to what Pixelforge billed. If Pixelforge's usage can't be
-     * loaded, the report still has our own numbers, without the comparison.
+     * to the end date, inclusive, from our own records.
      */
     public function handle(CarbonImmutable $startDate, CarbonImmutable $endDate): AdminReportData
     {
         $usersByDay = $this->reports->totalsByDayAndUser($startDate, $endDate);
-        $pixelforge = $this->pixelforgeUsage($startDate, $endDate);
+        $unsettledByDay = $this->reports->unsettledByDay($startDate, $endDate);
 
         $days = [];
 
@@ -36,7 +32,8 @@ final readonly class BuildAdminReport
                 date: $date,
                 totals: $this->sum($users),
                 users: $users,
-                pixelforge: $pixelforge?->forDay($date),
+                unfinished: $unsettledByDay[$date]['unfinished'] ?? 0,
+                gaveUp: $unsettledByDay[$date]['gave_up'] ?? 0,
             );
         }
 
@@ -45,22 +42,11 @@ final readonly class BuildAdminReport
         return new AdminReportData(
             startDate: $startDate,
             endDate: $endDate,
+            today: CarbonImmutable::today('UTC'),
             totals: $this->sum($users),
             days: $days,
             users: $users,
-            pixelforge: $pixelforge,
         );
-    }
-
-    private function pixelforgeUsage(CarbonImmutable $startDate, CarbonImmutable $endDate): ?PixelforgeUsageData
-    {
-        try {
-            return Pixelforge::usage($startDate, $endDate);
-        } catch (PixelforgeException $exception) {
-            report($exception);
-
-            return null;
-        }
     }
 
     /**

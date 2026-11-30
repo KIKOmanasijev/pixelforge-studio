@@ -5,15 +5,21 @@ namespace App\Services\Pixelforge;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Response;
 use RuntimeException;
+use Throwable;
 
 final class PixelforgeException extends RuntimeException
 {
+    /**
+     * The error code for a successful response whose body is not what the API documents.
+     */
+    public const string INVALID_RESPONSE = 'invalid_response';
+
     public function __construct(
         string $message,
         public readonly string $errorCode,
         public readonly ?int $status = null,
         public readonly ?int $retryAfter = null,
-        ?ConnectionException $previous = null,
+        ?Throwable $previous = null,
     ) {
         parent::__construct($message, previous: $previous);
     }
@@ -33,6 +39,11 @@ final class PixelforgeException extends RuntimeException
     public static function connectionFailed(ConnectionException $exception): self
     {
         return new self('Could not connect to Pixelforge.', 'connection_failed', previous: $exception);
+    }
+
+    public static function invalidResponse(Response $response, Throwable $previous): self
+    {
+        return new self('Pixelforge returned a response we could not read.', self::INVALID_RESPONSE, $response->status(), previous: $previous);
     }
 
     /**
